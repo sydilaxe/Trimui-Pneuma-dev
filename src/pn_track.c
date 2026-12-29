@@ -11,6 +11,12 @@
 #ifndef OCT
 #define OCT .1f
 #endif
+#ifndef DOUBT
+#define DOUBT 8                        /* looks a new note has to last while this ear is changing its mind */
+#endif
+#ifndef SOLID
+#define SOLID .94f
+#endif
 #ifndef LEAN
 #define LEAN .8f
 #endif
@@ -36,7 +42,7 @@ static void hear(Pt *s, float gate)
             if (e[1] > .03f * all && e[0] + e[2] < OCT * e[1]) hz = 2 * R / c; else if (e[0] > ROOT * all) hz = R / c; else if (e[2] > .5f * all) hz = 3 * R / c; else best = 1;
             break; }
     }
-    s->sure = 1 - best;
+    s->sure = hz > 0 ? 1 - best : 0;                             /* how exactly the wave repeats: near 1 for one note, sliding or not */
     if (hz <= 0) { if (++s->miss > (s->rms > gate ? 12 : 3)) s->hz = 0, s->held = 0; s->seen = 0; return; }
     s->miss = 0;
     float off = s->hz > 0 ? log2f(hz / s->hz) : 9;
@@ -51,7 +57,7 @@ static void hear(Pt *s, float gate)
                 int b = 1; for (int k = 2; k < 4; k++) if (v[k] < v[b]) b = k;
                 if (v[b] <= v[b - 1] && v[b] <= v[b + 1] && v[b] < .2f) { float k = v[b - 1] - 2 * v[b] + v[b + 1], y = L0 + b - 2 + (k > 1e-9f ? .5f * (v[b - 1] - v[b + 1]) / k : 0), h = R * m / y; if (fabsf(log2f(h / hz)) < .06f) hz = h; } } }
         off = fabsf(log2f(hz / s->hz)); float a = off * 25; s->hz += (hz - s->hz) * (a > .5f ? .5f : a < SLOW ? SLOW : a); s->seen = 0; }      /* small differences are noise and are smoothed; larger ones are the player's and are followed */
-    else if (s->seen && fabsf(log2f(hz / s->cand)) < .03f) { if (++s->seen >= (s->held > 8 ? 3 : 2)) s->hz = hz, s->seen = 0, s->held = 0, s->flick += 1; }           /* a jump: believed when it is said again */
+    else if (s->seen && fabsf(log2f(hz / s->cand)) < .03f) { if (++s->seen >= (s->flick > 1.2f ? DOUBT : s->held > 8 ? 3 : 2)) s->hz = hz, s->seen = 0, s->held = 0, s->flick += 1; }           /* a jump: believed when it is said again */
     else s->seen = 1;
     s->cand = hz;
 }
@@ -60,7 +66,8 @@ static void look(Pt *s, float gate)
     hear(s, gate); s->flick *= .965f; if (s->hz <= 0) { s->out = 0; s->flick = 0; return; }
     if (s->out <= 0) { s->out = s->hz; s->lost = 0; return; }
     if (s->flick > 1.5f) s->lost = 1; else if (s->flick < .4f) s->lost = 0;       /* to and fro, more than once in 80 ms or so */
-    if (s->lost && s->hint > 0) { if (fabsf(log2f(s->hint / s->out)) > .045f) s->out = s->hint; else s->out += (s->hint - s->out) * .15f; }        /* the surer ear says which */
+    if (s->lost && s->sure > SOLID) s->out = fabsf(log2f(s->hz / s->out)) > .045f ? s->hz : s->out + (s->hz - s->out) * .5f;
+    else if (s->lost && s->hint > 0) { if (fabsf(log2f(s->hint / s->out)) > .045f) s->out = s->hint; else s->out += (s->hint - s->out) * .15f; }        /* the surer ear says which */
     else if (s->lost) s->out += (s->hz - s->out) * .25f;                              /* neither is sure: a slide, most likely */
     else if (s->held > 20 && s->hint > 0 && fabsf(log2f(s->hint / s->hz)) < .04f && fabsf(log2f(s->out / s->hz)) < .045f) s->out += (s->hz + (s->hint - s->hz) * LEAN - s->out) * .2f;        /* settled: both together */
     else s->out = s->hz;

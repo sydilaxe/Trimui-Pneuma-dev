@@ -9,6 +9,15 @@
 #ifndef WIDE
 #define WIDE .05f
 #endif
+#ifndef LATE
+#define LATE 20
+#endif
+#ifndef STAY
+#define STAY 20
+#endif
+#ifndef OLD
+#define OLD 16
+#endif
 #ifndef PURE
 #define PURE .2f
 #endif
@@ -30,10 +39,12 @@ static void look(Pb *s, float level, float gate)
     if (s->pure < PURE) nn = 0;
     s->np = np; int used[PN_VOICES] = {0}; s->n = 0;
     for (int v = 0; v < PB_VOICES; v++) if (s->age[v]) { int b = -1; float bd = .05f; for (int i = 0; i < nn; i++) if (!used[i]) { float d = fabsf(log2f(nf[i] / s->nf[v])); if (d < bd) bd = d, b = i; }
-        if (b >= 0) { used[b] = 1; float d = fabsf(log2f(nf[b] / s->nf[v])) * 40; s->nf[v] += (nf[b] - s->nf[v]) * (d > .6f ? .6f : d < .2f ? .2f : d); s->na[v] = na[b]; if (s->age[v] < 1000) s->age[v]++; s->miss[v] = 0; } else if (s->age[v] < SAID || ++s->miss[v] > 5) s->age[v] = s->miss[v] = 0; }
+        if (b >= 0) { used[b] = 1; float d = fabsf(log2f(nf[b] / s->nf[v])) * 40; s->nf[v] += (nf[b] - s->nf[v]) * (d > .6f ? .6f : d < .2f ? .2f : d); s->na[v] = na[b]; if (s->age[v] < 1000) s->age[v]++; s->miss[v] = 0; } else if (!s->on[v] || ++s->miss[v] > (s->age[v] > OLD ? STAY : 3)) s->age[v] = s->miss[v] = s->on[v] = 0; }
     for (int i = 0; i < nn; i++) if (!used[i]) for (int v = 0; v < PB_VOICES; v++) if (!s->age[v]) { s->age[v] = 1; s->nf[v] = nf[i]; s->na[v] = na[i]; break; }
-    float t = 1e-9f; for (int v = 0; v < PB_VOICES; v++) if (s->age[v] >= SAID && s->na[v] > t) t = s->na[v];
-    for (int v = 0; v < PB_VOICES; v++) { int on = s->age[v] >= SAID; s->hz[v] = on ? s->nf[v] : 0; s->amp[v] = on ? sqrtf(s->na[v] / t) : 0; s->n += on; }
+    /* from silence a note is believed at once (three looks); beside others only when it is strong or has lasted: overtones and echoes flash */
+    float t = 1e-9f; int were = 0; for (int v = 0; v < PB_VOICES; v++) if (s->age[v] >= SAID && s->na[v] > t) t = s->na[v];
+    for (int v = 0; v < PB_VOICES; v++) if (s->on[v] && s->age[v] > OLD) were = 1;
+    for (int v = 0; v < PB_VOICES; v++) { if (!s->on[v] && s->age[v] >= (were ? s->na[v] > .5f * t ? SAID + 3 : LATE : SAID)) s->on[v] = 1; int on = s->on[v] && s->age[v]; s->hz[v] = on ? s->nf[v] : 0; s->amp[v] = on ? sqrtf(s->na[v] / t) : 0; if (s->amp[v] > 1) s->amp[v] = 1; s->n += on; }
 }
 float pb_explains(const Pb *s, float hz, float *better)
 {

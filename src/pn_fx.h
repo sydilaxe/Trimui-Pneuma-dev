@@ -23,7 +23,7 @@ typedef struct { PrOut r; float table[1025], hz[PN_VOICES], amp[PN_VOICES]; int 
 typedef struct {
     Pr pr; PyWave wave; int noise;                                               /* the listening thread's */
     FxNews news[3]; int back, front; atomic_int mid;                  /* handed over without waiting */
-    PrRender rr; Py py; Pv pv; Pg pg; Pt pt; Pb pb; int seen, twos, chord, unsure; float gain, lv[4];       /* the audio thread's */
+    PrRender rr; Py py; Pv pv; Pg pg; Pt pt; Pb pb; int seen, twos, chord, unsure, alone; float gain, lv[4];       /* the audio thread's */
     _Atomic float hist[64], top, hz, bright, loud, last; atomic_int many; _Atomic float note[PN_VOICES], vol[PN_VOICES]; atomic_uint at;          /* the fast note, every 256 samples; last: the last there was */
 } Fx;
 void fx_init(Fx *);

@@ -49,6 +49,9 @@ def soon(ch):
     return next((i/.75 for i in range(len(hit)-30) if all(hit[i:i+30])),999)
 T_={str(q):soon(q) for q in([60,64,67],[72,76,79],[79,83,86],[60,67],[72,74])};print('     ms to all of a chord\'s notes:',{k:round(v) for k,v in T_.items()});ok('chords, a bare fifth, and two notes a tone apart: all their notes within 60 ms',max(T_.values())<60,str(T_))
 k=np.arange(SR)/SR;f=130.8*2**(np.clip(k-.2,0,.4)/.4*7/12);ph=2*np.pi*np.cumsum(f)/SR;z=quick(np.concatenate([gap,sum(np.sin(h*ph)*q for h,q in((1,.05),(2,.06),(3,.03),(4,.03),(5,.02),(6,.01)))*np.minimum(1,k/.01),gap]))[190:850]
+def blips(z):m=np.where(z>0,69+12*np.log2(np.maximum(z,1)/440),0);st=np.r_[0,np.where((abs(np.diff(m,axis=0))>.9).any(1))[0]+1,len(z)];return sum(1 for a,b in zip(st[1:-2],st[2:-1]) if b-a<45)
+f2=130.8*2**(-np.clip(k-.3,0,.06)/.06*9/12);ph2=2*np.pi*np.cumsum(f2)/SR;q2=quick(np.concatenate([gap,sum(np.sin(h*ph2)*q for h,q in((1,.05),(2,.06),(3,.03),(4,.03),(5,.02),(6,.01)))*np.minimum(1,k/.01),gap]))[190:850];ok('a quick fall of a sixth never becomes a chord',((q2>0).sum(1)<=1).mean()>.98,str(((q2>0).sum(1)<=1).mean()))
+T3,B3,_=players.harp([([60,64,67],1.5,0),([59,62,67],1.5,0),([64,67,72],1.5,0)]);q3=quick(T3+B3);ok('held chords do not flicker',blips(q3)<=6,str(blips(q3)))
 ok('a slide of a fifth is one note all the way',((z>0).sum(1)<=1).mean()>.98 and abs(12*np.log2(np.maximum(z[:,0],1)/f[np.minimum(((np.arange(190,850)/750-.2)*SR).astype(int),SR-1)]))[20:].max()<3,str((((z>0).sum(1)<=1).mean(),abs(12*np.log2(np.maximum(z[:,0],1)/f[np.minimum(((np.arange(190,850)/750-.2)*SR).astype(int),SR-1)]))[20:].max())))
 # formants, on vowels that are known
 V={'a':(750,1200),'e':(480,1900),'i':(300,2250),'o':(480,850),'u':(330,800)};er=[[],[]]

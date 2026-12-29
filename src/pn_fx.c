@@ -16,6 +16,13 @@ void fx_listen(Fx *s, const FxParams *P, const Pn *in, unsigned at)
     memcpy(o->hz, h->hz, sizeof o->hz); memcpy(o->amp, h->amp, sizeof o->amp);
     s->back = atomic_exchange(&s->mid, s->back | 4) & 3;
 }
+#ifndef START
+#define START .55f
+#endif
+#ifndef ONE
+#define ONE .9f
+#endif
+#define AFTER 18                       /* looks of 2.7 ms */
 /* one note or several? The tracker is quick but knows only one; the bank hears many, a little later. If the one explains nearly all that sounds, it is one,
  * and all its partials together say how high. If not, it was a chord's common period, or the last note still ringing under the new one */
 static void listen(Fx *s, const FxParams *P)
@@ -25,8 +32,11 @@ static void listen(Fx *s, const FxParams *P)
     if (f > 0 && s->pt.hz > 0) { float q = f / s->pt.hz, k = rintf(q); if (k >= 2 && fabsf(q - k) < .1f * k) f = 0; }       /* only its overtone: no news */
     s->pt.hint = one > .8f ? better : f; const FxNews *w = &s->news[s->front];
     s->unsure = s->pb.n < 2 ? 0 : w->two ? 1 : s->unsure + 1;                      /* a chord may start at once, but the slower ear has to agree within 100 ms */
-    int two = P->chords && s->pb.n > 1 && one < .8f && s->pb.pure > .45f && !w->noise && s->unsure < 38; s->twos = two ? s->twos + 1 : s->twos > 0 ? (s->twos > 12 ? 12 : s->twos) - 2 : 0; if (s->twos < 0) s->twos = 0;
-    if (s->twos >= (s->pt.hz > 0 ? 6 : 1)) s->chord = 1; else if (!s->twos) s->chord = 0;
+    int two = P->chords && s->pb.n > 1 && one < .8f && s->pb.pure > (s->chord ? .4f : START) && !w->noise && s->unsure < 38; s->twos = two ? s->twos + 1 : s->twos > 0 ? (s->twos > 24 ? 24 : s->twos) - 2 : 0; if (s->twos < 0) s->twos = 0;
+    /* the filters ring on from where a sliding note has just been; the tracker doesn't. While the wave repeats exactly it is one note, and just after it a chord has to last a little to be believed */
+    if (s->pt.sure > ONE && s->pt.hz > 0 && s->pt.miss == 0) s->alone = AFTER; else if (s->alone > 0) s->alone--;
+    if (s->alone == AFTER) s->twos = 0;
+    if (s->twos >= (s->alone > 0 ? AFTER : s->pt.hz > 0 ? 6 : 1)) s->chord = 1; else if (!s->twos) s->chord = 0;
     atomic_store(&s->many, s->chord); for (int v = 0; v < PB_VOICES; v++) atomic_store(&s->note[v], s->chord ? s->pb.hz[v] : v ? 0 : s->pt.out), atomic_store(&s->vol[v], s->chord ? s->pb.amp[v] : !v);
 }
 void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, float *const *feed, int n)
