@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* pn_synth - a synthesizer played by a sound: its notes are the oscillators' notes, its loudness the amplifier, its loudness and brightness the
+ * filter. The sound itself can be the oscillators
+ * too: its own harmonics as a waveform, or the sound as FM or ring modulation. No allocation, locks or files. */
+#pragma once
+#include "pn_split.h"
+#define PY_HARM 32
+#define PY_VOICES 6
+enum { PY_SOURCE, PY_THRU, PY_SAW, PY_SQUARE, PY_PULSE, PY_WIDE, PY_FM, PY_SOUNDFM, PY_RING, PY_NOISE, PY_WAVES };
+extern const char *const py_waves[PY_WAVES];
+typedef struct {
+    int   wave, octave;                /* octave -2..2 */
+    float shape;                       /* 0..1: folding, detune, width or depth, as the wave has it */
+    float cutoff, res;                 /* 0..1 */
+    float loud, bright;                /* 0..1: how far the sound's loudness and brightness open the filter */
+    float attack, release;             /* 0..1: 3 ms to 1 s, 10 ms to 5 s */
+    float glide;                       /* 0: each new note is a new voice, and the last one rings out; else one voice slides, up to 1 s */
+    int   voices;                      /* 1..PY_VOICES */
+} PyParams;
+typedef struct { struct { float f, to, a, ph[5], lfo, z[4]; int slot; } v[PY_VOICES]; int of[PY_VOICES], next; float lev, br; unsigned rng; float tab[2][1025]; int now, fade; } Py;
+typedef struct { float harm[PY_HARM]; } PyWave;
+void py_init(Py *);
+void py_wave(PyWave *, const Pn *, float hz, float top, float *table /* [1025] */);       /* by the thread that listens: the waveform of what is heard now. top: the highest note to play it at */
+void py_newtable(Py *, const float *table);
+/* the notes (Hz, 0: none) and how much of the sound's loudness each has. mono; raw: the oscillators at an even level, for the vocoder. Both are written over */
+void py_process(Py *, const PyParams *, const float *hz, const float *vol, int notes, float rms, float bright, const float *sound, float *out, float *raw, int n);

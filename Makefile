@@ -2,7 +2,7 @@
 ZIG ?= python3 -m ziglang
 T := -target aarch64-linux-gnu.2.28
 B := $(addprefix vendor/brickio/,usbaudio.c aring.c duplex.c tune.c kdrv.c midi.c perflog.c gfx.c)
-SRC := src/main.c src/pn_split.c src/pn_midi.c src/pn_wind.c src/pn_mpe.c src/pn_scale.c vendor/brick_input.c $(B)
+SRC := src/main.c src/pn_split.c src/pn_midi.c src/pn_wind.c src/pn_mpe.c src/pn_scale.c src/pn_grain.c src/pn_resyn.c src/pn_synth.c src/pn_track.c src/pn_bank.c src/pn_voc.c src/pn_fx.c vendor/brick_input.c $(B)
 F := -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Wno-unused-result -Wno-missing-field-initializers -Wno-unused-parameter -Isrc -Ivendor -Ivendor/brickio -Ivendor/third_party/SDL2-2.30.9-headers
 M := build/mux/Pneuma
 package: build/pneuma
@@ -13,12 +13,23 @@ package: build/pneuma
 build/pneuma: $(SRC) $(wildcard src/*.h src/*.inc)
 	mkdir -p build/sdl build/o && python3 vendor/tools/mksdlstub.py build/sdl/stub.c $(SRC)
 	$(ZIG) cc $(T) -shared -Wl,-soname,libSDL2-2.0.so.0 -o build/sdl/libSDL2-2.0.so.0 build/sdl/stub.c
-	for f in pn_split pn_midi pn_wind pn_mpe pn_scale; do $(ZIG) cc $(T) -mcpu=cortex_a53 -O3 -ffast-math -fno-finite-math-only $(F) -c -o build/o/$$f.o src/$$f.c || exit 1; done
-	$(ZIG) cc $(T) -mcpu=cortex_a53 -O2 $(F) -o $@ src/main.c vendor/brick_input.c $(B) build/o/pn_split.o build/o/pn_midi.o build/o/pn_wind.o build/o/pn_mpe.o build/o/pn_scale.o build/sdl/libSDL2-2.0.so.0 -lm -lpthread -ldl -Wl,--allow-shlib-undefined -s
-test: build/pn-host
+	for f in pn_split pn_midi pn_wind pn_mpe pn_scale pn_grain pn_resyn pn_synth pn_track pn_bank pn_voc pn_fx; do $(ZIG) cc $(T) -mcpu=cortex_a53 -O3 -ffast-math -fno-finite-math-only $(F) -c -o build/o/$$f.o src/$$f.c || exit 1; done
+	$(ZIG) cc $(T) -mcpu=cortex_a53 -O2 $(F) -o $@ src/main.c vendor/brick_input.c $(B) build/o/pn_split.o build/o/pn_midi.o build/o/pn_wind.o build/o/pn_mpe.o build/o/pn_scale.o build/o/pn_grain.o build/o/pn_resyn.o build/o/pn_synth.o build/o/pn_track.o build/o/pn_bank.o build/o/pn_voc.o build/o/pn_fx.o build/sdl/libSDL2-2.0.so.0 -lm -lpthread -ldl -Wl,--allow-shlib-undefined -s
+FX := src/pn_fx.c src/pn_split.c src/pn_resyn.c src/pn_synth.c src/pn_grain.c src/pn_scale.c src/pn_track.c src/pn_bank.c src/pn_voc.c
+# make -j4 test runs them side by side
+test: t-mpe t-midi t-app t-tune t-fx
+t-mpe:
 	mkdir -p build && cc -g -fsanitize=address,undefined -o build/mpe_test tests/mpe_test.c src/pn_mpe.c src/pn_wind.c src/pn_scale.c -lm && build/mpe_test
-	python3 tools/tunings.py --check
-	python3 tests/midi_app_test.py build/pn-host && python3 tests/app_test.py build/pn-host && python3 tools/tune.py --check
+t-midi: build/pn-host
+	python3 tests/midi_app_test.py build/pn-host
+t-app: build/pn-host
+	python3 tests/app_test.py build/pn-host
+t-tune:
+	python3 tools/tunings.py --check && python3 tools/tune.py --check
+t-fx: build/pn-host
+	cc -O2 -g -fsanitize=address,undefined -o build/fx tests/fx.c $(FX) -lm && cc -O2 -o build/hear tests/hear.c src/pn_split.c src/pn_midi.c -lm
+	python3 tests/fx_test.py build/pn-host
+.PHONY: test t-mpe t-midi t-app t-tune t-fx
 SDL2 ?= $(firstword $(wildcard /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0))
 build/pn-host: $(SRC) $(wildcard src/*.h src/*.inc)
 	mkdir -p build && cc -g -O2 $(F) -o $@ $(SRC) $(SDL2) -lm -lpthread -ldl
