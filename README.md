@@ -1,4 +1,4 @@
-# Pneuma 0.6
+# Pneuma 0.6.1
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. **Not yet run on a Brick.**
 
 Two areas; L1 goes from one to the other.
@@ -47,5 +47,10 @@ Notes and chords (up to four) with their bends, as MPE, one note or chords on on
 - Sticks (Brick Pro). Wind controller: left up brightness, right vibrato / growl. Taken apart: left body / tone to breath, right own to replaced.
 - Keep the Brick's speaker away from the mic: use headphones or the interface's outputs.
 
+### Updates
+A few seconds after it starts, with Wi-Fi on, Pneuma asks GitHub whether there is a newer release (five times at most, a minute apart). If there is, a box offers it: A gets it while you go on playing, B leaves it for the next start. When it is in, A starts it, or it starts the next time you open the app. A download that breaks off or is damaged changes nothing. Your settings and tunings stay. `launch.sh` is replaced too, with anything you changed in it. To stop the looking, add `export PN_UPDATE=0` to `launch.sh`. It needs the right date on the Brick.
+
+To release: set the version in `src/update_app.h` and in the first line here, merge, then run the *build* workflow with `v` and that number. The package's and the folder's names must stay as they are.
+
 Install: copy `Pneuma-mustardos.muxapp` to `ARCHIVE` on SD1, then Applications > Archive Manager. Build: `pip install ziglang`, `make package`; `make -j4 test` runs the tests.
-The scale families are Amble Lite's. The west coast oscillator, folder and filter are from SP-1 Quartet's engine (MIT). GPL-3.0-or-later; brickio and the input code are from the sydilaxe repositories.
+The scale families are Amble Lite's. The west coast oscillator, folder and filter are from SP-1 Quartet's engine (MIT). HTTPS by Mbed TLS (Apache-2.0). GPL-3.0-or-later; brickio and the input code are from the sydilaxe repositories.
