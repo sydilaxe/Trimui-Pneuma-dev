@@ -20,14 +20,15 @@
 #include "perflog.h"
 #include "pn_midi.h"
 #include "pn_mpe.h"
+#include "pn_scale.h"
 #include "pn_wind.h"
 #include "usbaudio.h"
 #define W 640
 #define H 480
 enum { M_HORN, M_MIC, M_BOTH }; static const char *const modes[] = {"MIDI PLAYS IT", "MIC, TAKEN APART", "MIC PLAYS IT"};
-enum { P_MODE, P_MODEL, P_BRIGHT, P_AIRN, P_GROWL, P_VIB, P_SPACE, P_BEND, P_SLUR, P_LEVEL, P_BODY, P_SPLIT, P_SOURCE, P_KIND, P_DRONE, P_HALL, P_GATE, P_DRY, P_MPE, P_OUT, P_PORT, P_STEPS, P_FEEDS, P_N };
+enum { P_MODE, P_MODEL, P_BRIGHT, P_AIRN, P_GROWL, P_VIB, P_SPACE, P_BEND, P_SLUR, P_LEVEL, P_KEY, P_NOTES, P_TUNE, P_BODY, P_SPLIT, P_SOURCE, P_KIND, P_DRONE, P_HALL, P_GATE, P_DRY, P_MPE, P_OUT, P_PORT, P_STEPS, P_FEEDS, P_N };
 static const struct { const char *name; float lo, hi, step, def; } par[P_N] = {
-    {"What plays", 0, 2, 1, 0}, {"Instrument", 0, 3, 1, 0}, {"Brightness", 0, 1, .02f, .5f}, {"Breath noise", 0, 1, .02f, .25f}, {"Growl", 0, 1, .02f, 0}, {"Vibrato", 0, 1, .02f, .15f}, {"Space", 0, 1, .02f, .25f}, {"Bend range", 1, 48, 1, 2}, {"One note, slurred", 0, 1, 1, 1}, {"Instrument level", 0, 1, .02f, .8f},
+    {"What plays", 0, 2, 1, 0}, {"Instrument", 0, 3, 1, 0}, {"Brightness", 0, 1, .02f, .5f}, {"Breath noise", 0, 1, .02f, .25f}, {"Growl", 0, 1, .02f, 0}, {"Vibrato", 0, 1, .02f, .15f}, {"Space", 0, 1, .02f, .25f}, {"Bend range", 1, 48, 1, 2}, {"One note, slurred", 0, 1, 1, 1}, {"Instrument level", 0, 1, .02f, .8f}, {"Key", 0, 11, 1, 0}, {"Notes in the key", 0, PS_SCALES - 1, 1, 0}, {"Tuning", 0, PT_MAX - 1, 1, 0},
     {"Mic: body size", -1, 1, .05f, 0}, {"Mic: tone to breath", 0, 1, .02f, .5f}, {"Mic: own to replaced", 0, 1, .02f, 0}, {"Mic: replaced by", 0, 2, 1, 0}, {"Mic: drone note", 0, 60, 1, 0}, {"Mic: breath hall", 0, 1, .02f, .3f}, {"Mic: gate", 0, 1, .02f, .2f}, {"Mic: straight through", 0, 1, .02f, 0}, {"MPE coming in", 0, 3, 1, 0}, {"Send MIDI", 0, 2, 1, 0}, {"Send it to", 0, 16, 1, 0}, {"New note at each step", 0, 1, 1, 0}, {"Outputs 3-6 to pedals", 0, 1, 1, 1}};
 static _Atomic float val[P_N]; static float g(int i) { return atomic_load_explicit(&val[i], memory_order_relaxed); }
 static _Atomic float stick[4]; static atomic_int frozen, panic_, run = 1;
@@ -44,7 +45,7 @@ static void tx(void *u, const uint8_t *m, int n) { (void)u; int d = atomic_load(
 static void to_synth(void *u, int a, int b, int c) { (void)u; uint8_t m[3] = {a, b, c < 0 ? 0 : c}; if ((int)g(P_MODE) == M_BOTH) ev_put(m, c < 0 ? 2 : 3, 0); }
 static void to_port(void *u, int a, int b, int c) { uint8_t m[3] = {a, b, c < 0 ? 0 : c}; tx(u, m, c < 0 ? 2 : 3); }
 /* on brickio's reader thread, as the bytes arrive */
-static struct { uint8_t st, d[2]; int nd, sx; } rp[48];
+static struct { uint8_t st, d[2]; int nd, sx; } rp[48]; static PsHeld snapped;
 static void raw(int dev, const uint8_t *b, int n, uint64_t t, void *u)
 {
     (void)t; (void)u; if (dev < 0 || dev >= 48 || (int)g(P_MODE) != M_HORN) return;
@@ -52,8 +53,9 @@ static void raw(int dev, const uint8_t *b, int n, uint64_t t, void *u)
         if (x & 0x80) { rp[dev].sx = x == 0xf0; rp[dev].st = x < 0xf0 ? x : 0; rp[dev].nd = 0; continue; }
         if (rp[dev].sx || !rp[dev].st) continue;
         rp[dev].d[rp[dev].nd++] = x; int need = (rp[dev].st & 0xe0) == 0xc0 ? 1 : 2; if (rp[dev].nd < need) continue;
-        uint8_t m[3] = {rp[dev].st, rp[dev].d[0], need > 1 ? rp[dev].d[1] : 0}; rp[dev].nd = 0; atomic_store(&from_dev, dev); atomic_store(&m_on, SDL_GetTicks()); ev_put(m, need + 1, is_dm(dev));
-        int s = g(P_OUT); if (s == S_MPE) { pthread_mutex_lock(&txm); pe_in(&mpe, how(is_dm(dev)), g(P_BEND), m, need + 1, tx, 0); pthread_mutex_unlock(&txm); } else if (s == S_ONE) tx(0, m, need + 1); }
+        uint8_t m[3] = {rp[dev].st, rp[dev].d[0], need > 1 ? rp[dev].d[1] : 0}; rp[dev].nd = 0; atomic_store(&from_dev, dev); atomic_store(&m_on, SDL_GetTicks()); if (!ps_midi(&snapped, g(P_NOTES), g(P_KEY), m, need + 1)) continue;
+        ev_put(m, need + 1, is_dm(dev));
+        int s = g(P_OUT); if (s == S_MPE) { pthread_mutex_lock(&txm); pt_get(g(P_TUNE), g(P_KEY), mpe.tune); pe_in(&mpe, how(is_dm(dev)), g(P_BEND), m, need + 1, tx, 0); pthread_mutex_unlock(&txm); } else if (s == S_ONE) tx(0, m, need + 1); }
 }
 static void ftz(void) {
 #if defined(__aarch64__)
@@ -81,6 +83,7 @@ static void process(const float *in, float *out, int n, int have, void *ud)
     int mode = g(P_MODE); static int was = -1; if (mode != was) { pw_off(&syn); was = mode; }
     static int dm;             /* the port that played the last note */
     PwParams p = {.model = g(P_MODEL), .bright = g(P_BRIGHT) + (mode == M_HORN ? .4f * atomic_load(&stick[1]) : 0), .air = g(P_AIRN), .growl = g(P_GROWL) + (mode == M_HORN && atomic_load(&stick[3]) > 0 ? atomic_load(&stick[3]) : 0), .vibrato = g(P_VIB) + (mode == M_HORN && atomic_load(&stick[2]) > 0 ? atomic_load(&stick[2]) : 0), .space = g(P_SPACE), .bend_range = g(P_BEND), .mpe = mode == M_BOTH ? PZ_ON : how(dm), .mono = mode == M_HORN && g(P_SLUR) > .5f, .level = g(P_LEVEL)};
+    if (mode == M_HORN) pt_get(g(P_TUNE), g(P_KEY), p.tune);       /* from the mic the pitch is the player's own */
     if (atomic_load(&panic_) & 1) { atomic_fetch_and(&panic_, ~1); pw_off(&syn); }
     { unsigned a = atomic_load(&ev_r), b = atomic_load(&ev_w); for (; a != b; a++) if (mode != M_MIC) { PwParams q = p; int d = evq[a & 511].dm; const uint8_t *m = evq[a & 511].b; if (mode == M_HORN) { q.mpe = how(d); if ((m[0] & 0xf0) == 0x90 && m[2]) dm = d, p.mpe = q.mpe; } pw_midi(&syn, &q, m, evq[a & 511].n); } atomic_store(&ev_r, a); }
     if (mode != M_MIC) pw_process(&syn, &p, l, r, n);
@@ -120,15 +123,15 @@ static void nname(float hz, char *o) { static const char *const nn[] = {"C", "C#
 static void meter(int x, int y, const char *s, float v, uint32_t c) { txt(x, y, s, DIM); gfx_fill(x + 70, y + 3, 200, 12, PAN); v = v < 1e-4f ? 0 : 1 + 20 * log10f(v) / 54; gfx_fill(x + 70, y + 3, (int)(200 * (v < 0 ? 0 : v > 1 ? 1 : v)), 12, v > .97f ? HOT : c); }
 static void shown(int i, char *o)
 {
-    float v = g(i); static const char *const kinds[] = {"bowed strings", "reed", "glass"};
-    switch (i) { case P_MODE: strcpy(o, modes[(int)v]); break; case P_MODEL: strcpy(o, pw_names[(int)v]); break; case P_KIND: strcpy(o, kinds[(int)v]); break; case P_DRONE: if (v < 1) strcpy(o, "follows you"); else nname(440 * powf(2, (v + 23 - 69) / 12), o), *strchr(o, ' ') = 0; break; case P_MPE: strcpy(o, v < 1 ? is_dm(atomic_load(&from_dev)) ? "DM48X: a channel a note" : "when it says so" : v < 2 ? "yes" : v < 3 ? "no" : "a channel a note"); break; case P_OUT: strcpy(o, v < 1 ? "no" : v < 2 ? "as MPE" : "on one channel"); break; case P_PORT: snprintf(o, 40, "%.39s", to_name[0] ? to_name : "all but the player"); break; case P_SLUR: case P_STEPS: case P_FEEDS: strcpy(o, v > .5f ? "yes" : "no"); break; case P_BEND: sprintf(o, "%d semitones", (int)v); break; default: sprintf(o, par[i].lo < 0 ? "%+d%%" : "%d%%", (int)lrintf(v * 100)); }
+    float v = g(i); static const char *const keys[] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"}; static const char *const kinds[] = {"bowed strings", "reed", "glass"};
+    switch (i) { case P_MODE: strcpy(o, modes[(int)v]); break; case P_MODEL: strcpy(o, pw_names[(int)v]); break; case P_KIND: strcpy(o, kinds[(int)v]); break; case P_DRONE: if (v < 1) strcpy(o, "follows you"); else nname(440 * powf(2, (v + 23 - 69) / 12), o), *strchr(o, ' ') = 0; break; case P_MPE: strcpy(o, v < 1 ? is_dm(atomic_load(&from_dev)) ? "DM48X: a channel a note" : "when it says so" : v < 2 ? "yes" : v < 3 ? "no" : "a channel a note"); break; case P_OUT: strcpy(o, v < 1 ? "no" : v < 2 ? "as MPE" : "on one channel"); break; case P_PORT: snprintf(o, 40, "%.39s", to_name[0] ? to_name : "all but the player"); break; case P_SLUR: case P_STEPS: case P_FEEDS: strcpy(o, v > .5f ? "yes" : "no"); break; case P_KEY: strcpy(o, keys[(int)v]); break; case P_NOTES: strcpy(o, ps_name(v)); break; case P_TUNE: snprintf(o, 40, "%s", pt_name(v)); break; case P_BEND: sprintf(o, "%d semitones", (int)v); break; default: sprintf(o, par[i].lo < 0 ? "%+d%%" : "%d%%", (int)lrintf(v * 100)); }
 }
 static void draw(void)
 {
     gfx_clear(BG); int mode = g(P_MODE); gfx_text(16, 10, "PNEUMA", ACC, FONT_LARGE); txt(190, 18, modes[mode], INK); if (atomic_load(&frozen)) txt(520, 18, "FROZEN", HOT); char t[96], a[40]; meter(16, 50, "In", atomic_load(&m_in), ACC); meter(330, 50, "Out", atomic_load(&m_out), ACC);
     if (mode) { int x = 16; for (int i = 0; i < PN_VOICES; i++) { float hz = atomic_load(&h_hz[i]); if (hz > 0) { nname(hz, a); txt(x, 76, a, INK); x += 110; } } if (x == 16) txt(16, 76, "Listening", DIM); snprintf(t, sizeof t, "breath %d  bright %d", (int)(atomic_load(&h_breath) * 100), (int)(atomic_load(&h_bright) * 100)); txt(430, 76, t, DIM); }
     else { snprintf(t, sizeof t, midi_count() ? "Playing from: %.40s" : "Plug a wind controller or keyboard into the top port", midi_name()); txt(16, 76, t, SDL_GetTicks() - atomic_load(&m_on) < 200 ? INK : DIM); }
-    int top = cur - 5; if (top > P_N - 11) top = P_N - 11; if (top < 0) top = 0; for (int i = 0; i < 11; i++) { int k = top + i, y = 108 + i * 30, used = k == 0 || (k < P_BODY ? mode != M_MIC : k == P_GATE || k == P_DRY || k == P_STEPS || k == P_FEEDS ? mode != M_HORN : k == P_MPE ? mode == M_HORN : k == P_OUT ? 1 : k == P_PORT ? g(P_OUT) > .5f : mode == M_MIC); gfx_fill(12, y - 4, W - 24, 27, k == cur ? 0x2c4047 : PAN); if (k == cur) gfx_fill(12, y - 4, 4, 27, ACC); txt(28, y, par[k].name, used ? INK : 0x506065); shown(k, a); txt(330, y, a, used ? ACC : 0x506065); if (par[k].step < 1) gfx_fill(480, y + 6, (int)(140 * (g(k) - par[k].lo) / (par[k].hi - par[k].lo)), 6, used ? ACC : 0x506065); }
+    int top = cur - 5; if (top > P_N - 11) top = P_N - 11; if (top < 0) top = 0; for (int i = 0; i < 11; i++) { int k = top + i, y = 108 + i * 30, used = k == 0 || (k >= P_KEY && k <= P_TUNE ? mode == M_HORN : k < P_BODY ? mode != M_MIC : k == P_GATE || k == P_DRY || k == P_STEPS || k == P_FEEDS ? mode != M_HORN : k == P_MPE ? mode == M_HORN : k == P_OUT ? 1 : k == P_PORT ? g(P_OUT) > .5f : mode == M_MIC); gfx_fill(12, y - 4, W - 24, 27, k == cur ? 0x2c4047 : PAN); if (k == cur) gfx_fill(12, y - 4, 4, 27, ACC); txt(28, y, par[k].name, used ? INK : 0x506065); shown(k, a); txt(330, y, a, used ? ACC : 0x506065); if (par[k].step < 1) gfx_fill(480, y + 6, (int)(140 * (g(k) - par[k].lo) / (par[k].hi - par[k].lo)), 6, used ? ACC : 0x506065); }
     gfx_fill(0, H - 34, W, 34, PAN); txt(16, H - 26, note[0] && SDL_GetTicks() - note_t < 4000 ? note : mode == M_MIC ? "LEFT/RIGHT change  Y usual  hold R1 freeze  START silence" : "LEFT/RIGHT change  Y usual  L1 what plays  START silence", DIM);
 }
 static int dirty, announce; static Uint32 dirty_t;
@@ -140,9 +143,10 @@ static void look_ports(void)       /* the chosen port by its name: numbers move 
     if (announce && n) { announce = 0; pthread_mutex_lock(&txm); pe_announce(tx, 0); pthread_mutex_unlock(&txm); }
 }
 static void next_port(int d) { int n = midi_count(), at = 0; char nm[40]; for (int i = 0; i < n; i++) if (to_name[0] && midi_port_name(i, nm, sizeof nm) && !strcmp(nm, to_name)) at = i + 1; at = (at + d + n + 1) % (n + 1); pthread_mutex_lock(&txm); pe_off(&mpe, tx, 0); pthread_mutex_unlock(&txm); if (!at || !midi_port_name(at - 1, to_name, sizeof to_name)) to_name[0] = 0; dirty = 1; dirty_t = SDL_GetTicks(); }
-static void set(int i, float v) { v = v < par[i].lo ? par[i].lo : v > par[i].hi ? par[i].hi : v; atomic_store(&val[i], v); dirty = 1; dirty_t = SDL_GetTicks(); }
-static void save(void) { FILE *f = fopen("pneuma.new", "w"); if (!f) return; for (int i = 0; i < P_N; i++) if (i != P_PORT) fprintf(f, "%s=%g\n", par[i].name, g(i)); fprintf(f, "Port=%s\n", to_name); int ok = !fflush(f) && !fsync(fileno(f)); if (!fclose(f) && ok) rename("pneuma.new", "pneuma.txt"); dirty = 0; }
-static void load(void) { for (int i = 0; i < P_N; i++) atomic_store(&val[i], par[i].def); FILE *f = fopen("pneuma.txt", "r"); char l[100]; if (!f) return; while (fgets(l, 100, f)) { char *e = strchr(l, '='); if (!e) continue; *e = 0; if (!strcmp(l, "Port")) { snprintf(to_name, sizeof to_name, "%.*s", (int)strcspn(e + 1, "\r\n"), e + 1); continue; } for (int i = 0; i < P_N; i++) if (!strcmp(l, par[i].name)) { float v = strtof(e + 1, NULL); if (v >= par[i].lo && v <= par[i].hi) atomic_store(&val[i], v); } } fclose(f); }
+static void set(int i, float v) { v = v < par[i].lo ? par[i].lo : v > par[i].hi ? par[i].hi : v; if (i == P_TUNE && v >= pt_count()) v = pt_count() - 1; atomic_store(&val[i], v); dirty = 1; dirty_t = SDL_GetTicks(); }
+static void save(void) { FILE *f = fopen("pneuma.new", "w"); if (!f) return; for (int i = 0; i < P_N; i++) if (i != P_PORT && i != P_TUNE) fprintf(f, "%s=%g\n", par[i].name, g(i)); fprintf(f, "Port=%s\nTuning=%s\n", to_name, pt_name(g(P_TUNE))); int ok = !fflush(f) && !fsync(fileno(f)); if (!fclose(f) && ok) rename("pneuma.new", "pneuma.txt"); dirty = 0; }
+static void load(void) { for (int i = 0; i < P_N; i++) atomic_store(&val[i], par[i].def); pt_load("tunings.txt"); FILE *f = fopen("pneuma.txt", "r"); char l[100]; if (!f) return; while (fgets(l, 100, f)) { char *e = strchr(l, '='); if (!e) continue; *e = 0; if (!strcmp(l, "Port")) { snprintf(to_name, sizeof to_name, "%.*s", (int)strcspn(e + 1, "\r\n"), e + 1); continue; } if (!strcmp(l, "Tuning")) { e[1 + strcspn(e + 1, "\r\n")] = 0; atomic_store(&val[P_TUNE], pt_find(e + 1)); continue; }        /* by name: the file may have changed */
+        for (int i = 0; i < P_N; i++) if (!strcmp(l, par[i].name)) { float v = strtof(e + 1, NULL); if (v >= par[i].lo && v <= par[i].hi) atomic_store(&val[i], v); } } fclose(f); }
 static void press(int k) { int big = k == BI_L2 || k == BI_R2, d = k == BI_LEFT || k == BI_L2 ? -1 : k == BI_RIGHT || k == BI_R2 ? 1 : 0; if (k == BI_UP) cur = (cur + P_N - 1) % P_N; if (k == BI_DOWN) cur = (cur + 1) % P_N; if (d && cur == P_PORT) next_port(d); else if (d) set(cur, g(cur) + d * par[cur].step * (big ? par[cur].step < 1 ? 5 : 12 : 1)); if (k == BI_Y) set(cur, par[cur].def); if (k == BI_L1) set(P_MODE, ((int)g(P_MODE) + 1) % 3); if (k == BI_START) { pthread_mutex_lock(&txm); if (g(P_OUT) > .5f) { pe_off(&mpe, tx, 0); for (int c = 0; c < 16; c++) { uint8_t m[3] = {0xb0 | c, 123, 0}; tx(0, m, 3); } } pthread_mutex_unlock(&txm); atomic_store(&panic_, 3); atomic_store(&frozen, 0); say("Silence"); } }
 int main(int argc, char **argv)
 {

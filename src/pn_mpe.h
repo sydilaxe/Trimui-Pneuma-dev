@@ -21,6 +21,7 @@ typedef void (*PeSend)(void *user, const uint8_t *m, int n);
 typedef struct {
     PnZone z; float bend[16], breath[16], tone[16], key[16][128]; uint8_t seen[16], vel[16];
     struct { int on, ch, note; unsigned age; int bend, press, tone; } m[PE_MEMBERS]; unsigned t;
+    float tune[12];                    /* semitones, for C, C#, ... B: goes out in each note's bend */
 } PnMpe;
 void pe_init(PnMpe *);
 void pe_announce(PeSend, void *);      /* the zone and its bend range: at each connection */
