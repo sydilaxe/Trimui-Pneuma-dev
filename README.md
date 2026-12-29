@@ -1,4 +1,4 @@
-# Pneuma 0.5
+# Pneuma 0.6
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. **Not yet run on a Brick.**
 
 Two areas; L1 goes from one to the other.
@@ -8,18 +8,20 @@ Two areas; L1 goes from one to the other.
 | **WIND CONTROLLER** | Clarinet, sax, flute and free reed, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
 | **MIC** | A synthesis effect driven by an acoustic sound (a harmonica, a wind, a voice, a field recording), and MIDI from what it hears |
 
-A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back the usual. **SELECT** opens a setting: finer steps, what it does, and in the synthesis what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, or a slow wave; *How far*). START silences. Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
+A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back the usual. **SELECT** opens a setting: finer steps, what it does, and in the synthesis what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, or a slow wave; *How far*). START silences. Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
 
 ### The mic: synthesis
-*MIX* blends five layers, all made from the sound as you play:
-- **Original sound**: as it comes in, not delayed. Set it to 0 if you blend it in the interface's own mixer.
+*MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of sixteen starting points, from *fold by breath* to *crushed bass*.
 - **Resynthesis**: the sound built again from up to 48 partials and 16 bands of breath. Pitch and formants move apart from each other; harmonics or an octave can be added, partials spread, blurred or pulled to a key.
-- **Synth**: six voices with a filter each. The waveform can be *made from the sound* (its harmonics as they are now), *the sound itself* (folded and filtered, no note needed), FM or ring modulation by the sound, or a saw, square, pulse, wide saws, FM or noise. Loudness plays it; loudness and brightness open the filter.
 - **Vocoder**: the sound's spectrum on the synth's oscillators.
+- **Polyphonic synth**, six voices, and **mono synth**, the lightest of them. Loudness plays it; loudness and brightness open the filter.
+  - *OSC*: the waveform can be *made from the sound* (its harmonics as they are now; *Keep its waveform* holds on to them), *the sound itself*, FM or ring modulation by the sound, saw, square, pulse, wide saws, FM, noise, or **west coast**: sine, triangle, square, saw and your sound's own wave, one into the next (*Morph*), bent by a sine at a ratio of the note (*FM*, *FM ratio*, *FM feedback*). *Fold* and *Symmetry* fold any of them. And a second oscillator.
+  - *FILTER*: drive (warm, fold, crush); four poles in eight kinds, or *your mouth*, shaped by your two formants; a push at the start of each note; a low-pass gate.
 - **Grains**: a cloud from the last few seconds.
+- *NOTES*: *Harmony* adds notes in the key (a third, a fifth, both, a sixth or an octave under); *One after another* plays them in turn.
 - *Notes from*: what it hears, MIDI (say, a DM48X), or a drone, for sounds with no pitch.
 - X records a phrase (up to 20 s), X again plays it round at any speed, X again goes back to live. Hold R1 to freeze.
-- **How soon it sounds**, in tests, without the interface's own time: the sound itself 1 ms, MIDI or a drone 3-7 ms, a single note 9-18 ms (from middle C up; a period or two longer lower down), all of a chord's notes 17 ms (around G5) to 41 (C4) and 70 (C3). A chord's own resynthesis takes 25-45 ms. *Chords too* off keeps it to single notes.
+- **How soon it sounds**, in tests, without the interface's own time: the sound itself 1 ms, MIDI or a drone 3-7 ms, a single note 9-18 ms (from middle C up; a period or two longer lower down), all of a chord's notes 17 ms (around G5) to 36 (C4) and 57 (C3). *Chords too* off keeps it to single notes, and is lighter.
 - Sticks (Brick Pro): left formants / added harmonics, right shape / filter.
 
 ### The mic: taken apart
@@ -46,4 +48,4 @@ Notes and chords (up to four) with their bends, as MPE, one note or chords on on
 - Keep the Brick's speaker away from the mic: use headphones or the interface's outputs.
 
 Install: copy `Pneuma-mustardos.muxapp` to `ARCHIVE` on SD1, then Applications > Archive Manager. Build: `pip install ziglang`, `make package`; `make -j4 test` runs the tests.
-The scale families are Amble Lite's. GPL-3.0-or-later; brickio and the input code are from the sydilaxe repositories.
+The scale families are Amble Lite's. The west coast oscillator, folder and filter are from SP-1 Quartet's engine (MIT). GPL-3.0-or-later; brickio and the input code are from the sydilaxe repositories.

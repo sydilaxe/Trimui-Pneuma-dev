@@ -31,14 +31,38 @@
 enum { M_HORN, M_MIC, M_FX }; static const char *const modes[] = {"wind", "taken apart", "synthesis"};
 enum { P_MODE, P_MODEL, P_BRIGHT, P_AIRN, P_GROWL, P_VIB, P_SPACE, P_BEND, P_SLUR, P_LEVEL, P_KEY, P_NOTES, P_TUNE, P_BODY, P_SPLIT, P_SOURCE, P_KIND, P_DRONE, P_HALL, P_GATE, P_DRY, P_MPE, P_OUT, P_PORT, P_STEPS, P_FEEDS,
     P_OWN, P_RESYN, P_SYNTH, P_VOC, P_TEX, P_FROM, P_CHORDS, P_RPITCH, P_RFORM, P_RHARM, P_RSUB, P_RSPREAD, P_RBLUR, P_RDETAIL, P_RBREATH, P_RPULL, P_RSPEED,
-    P_YWAVE, P_YSHAPE, P_YOCT, P_YCUT, P_YRES, P_YLOUD, P_YBRIGHT, P_YATT, P_YREL, P_YGLIDE, P_YVOICES, P_TSIZE, P_TREACH, P_TPITCH, P_CC1, P_CC2, P_CC3, P_CC4, P_CC5, P_CC6, P_N };
+    P_YWAVE, P_YSHAPE, P_YOCT, P_YCUT, P_YRES, P_YLOUD, P_YBRIGHT, P_YATT, P_YREL, P_YGLIDE, P_YVOICES, P_TSIZE, P_TREACH, P_TPITCH, P_CC1, P_CC2, P_CC3, P_CC4, P_CC5, P_CC6,
+    P_YWAVE2, P_YSTEP2, P_YMIX2, P_YFILT, P_YDIRT, P_YDRIVE, P_KEEP, P_HARMONY, P_ARP, P_ORDER, P_WAVE,
+    P_MORPH, P_FM, P_RATIO, P_FEEDBACK, P_FOLD, P_SYM, P_GATED, P_FENV, P_FDECAY, P_SOUND, P_ENGINE, P_ENGINE2, P_N };
+enum { E_NONE, E_RESYN, E_VOC, E_POLY, E_MONO, E_GRAINS }; static const char *const engines[] = {"none", "resynthesis", "vocoder", "polyphonic synth", "mono synth", "grains"};
 static const struct { const char *name; float lo, hi, step, def; } par[P_N] = {
     {"What plays", 0, 2, 1, 0}, {"Instrument", 0, 3, 1, 0}, {"Brightness", 0, 1, .02f, .5f}, {"Breath noise", 0, 1, .02f, .25f}, {"Growl", 0, 1, .02f, 0}, {"Vibrato", 0, 1, .02f, .15f}, {"Space", 0, 1, .02f, .25f}, {"Bend range", 1, 48, 1, 2}, {"One note, slurred", 0, 1, 1, 1}, {"Instrument level", 0, 1, .02f, .8f}, {"Key", 0, 11, 1, 0}, {"Notes in the key", 0, PS_SCALES - 1, 1, 0}, {"Tuning", 0, PT_MAX - 1, 1, 0},
     {"Mic: body size", -1, 1, .05f, 0}, {"Mic: tone to breath", 0, 1, .02f, .5f}, {"Mic: own to replaced", 0, 1, .02f, 0}, {"Mic: replaced by", 0, 2, 1, 0}, {"Mic: drone note", 0, 60, 1, 0}, {"Mic: breath hall", 0, 1, .02f, .3f}, {"Mic: gate", 0, 1, .02f, .2f}, {"Mic: straight through", 0, 1, .02f, 0}, {"MPE coming in", 0, 3, 1, 0}, {"Send MIDI", 0, 3, 1, 0}, {"Send it to", 0, 16, 1, 0}, {"New note at each step", 0, 1, 1, 0}, {"Outputs 3-6 to pedals", 0, 1, 1, 1},
     {"Original sound", 0, 1, .02f, .5f}, {"Resynthesis", 0, 1, .02f, .7f}, {"Synth", 0, 1, .02f, .4f}, {"Vocoder", 0, 1, .02f, 0}, {"Grains", 0, 1, .02f, 0}, {"Notes from", 0, 2, 1, 0}, {"Chords too", 0, 1, 1, 1},
     {"Pitch", -24, 24, 1, 0}, {"Formants", -12, 12, 1, 0}, {"Added harmonics", 0, 1, .02f, 0}, {"Octave under", 0, 1, .02f, 0}, {"Spread partials", -1, 1, .05f, 0}, {"Blur", 0, 1, .02f, 0}, {"Detail", 0, 1, .02f, 1}, {"Breath", 0, 1, .02f, .5f}, {"Partials to the key", 0, 1, .02f, 0}, {"Phrase speed", -2, 2, .1f, 1},
     {"Waveform", 0, PY_WAVES - 1, 1, 0}, {"Shape", 0, 1, .02f, .2f}, {"Octave", -2, 2, 1, 0}, {"Filter", 0, 1, .02f, .6f}, {"Resonance", 0, 1, .02f, .2f}, {"Loudness opens it", 0, 1, .02f, .4f}, {"Brightness opens it", 0, 1, .02f, .3f}, {"Attack", 0, 1, .02f, 0}, {"Release", 0, 1, .02f, .25f}, {"Glide", 0, 1, .02f, 0}, {"Voices", 1, PY_VOICES, 1, PY_VOICES},
-    {"Grain length", 0, 1, .02f, .5f}, {"Reach back", 0, 1, .02f, .3f}, {"Grain pitch", 0, PG_PITCHES - 1, 1, 0}, {"CC: loudness", -1, 119, 1, 11}, {"CC: breath noise", -1, 119, 1, 2}, {"CC: brightness", -1, 119, 1, 74}, {"CC: throat", -1, 119, 1, 71}, {"CC: 1st formant, jaw", -1, 119, 1, 16}, {"CC: 2nd formant, tongue", -1, 119, 1, 17}};
+    {"Grain length", 0, 1, .02f, .5f}, {"Reach back", 0, 1, .02f, .3f}, {"Grain pitch", 0, PG_PITCHES - 1, 1, 0}, {"CC: loudness", -1, 119, 1, 11}, {"CC: breath noise", -1, 119, 1, 2}, {"CC: brightness", -1, 119, 1, 74}, {"CC: throat", -1, 119, 1, 71}, {"CC: 1st formant, jaw", -1, 119, 1, 16}, {"CC: 2nd formant, tongue", -1, 119, 1, 17},
+    {"Second waveform", 0, PY_WAVES - 1, 1, PY_SQUARE}, {"Second, semitones away", -24, 24, 1, 0}, {"Second, how much", 0, 1, .02f, 0}, {"Filter kind", 0, PF_KINDS - 1, 1, 0}, {"Drive kind", 0, PD_KINDS - 1, 1, 0}, {"Drive", 0, 1, .02f, 0}, {"Keep its waveform", 0, 1, 1, 0}, {"Harmony", 0, FH_KINDS - 1, 1, 0}, {"One after another", 0, 16, .25f, 0}, {"In what order", 0, FA_KINDS - 1, 1, 0}, {"Slow wave", .02f, 8, .1f, .15f},
+    {"Morph", 0, 1, .02f, 0}, {"FM", 0, 1, .02f, 0}, {"FM ratio", 0, 11, 1, 2}, {"FM feedback", 0, 1, .02f, 0}, {"Fold", 0, 1, .02f, 0}, {"Symmetry", 0, 1, .02f, 0}, {"Low-pass gate", 0, 1, .02f, 0}, {"Filter at each note", -1, 1, .05f, 0}, {"and its fall", 0, 1, .02f, .4f}, {"Sound", 0, 16, 1, 0}, {"Engine", 1, 5, 1, E_RESYN}, {"Second engine", 0, 5, 1, E_NONE}};
+/* ready-made sounds for the mic's synthesis: what differs from the usual */
+typedef struct { const char *name; struct { uint8_t p; float v; } set[16]; } Sound;
+static const Sound sounds[17] = {{"your own", {{0}}},
+    {"fold by breath", {{P_RESYN, 0}, {P_SYNTH, .7f}, {P_YWAVE, PY_WEST}, {P_FOLD, .15f}, {P_SYM, .2f}, {P_YCUT, .6f}, {P_YLOUD, .5f}, {P_GATED, .4f}}},
+    {"glass", {{P_RESYN, 0}, {P_SYNTH, .7f}, {P_YWAVE, PY_WEST}, {P_FM, .5f}, {P_RATIO, 8}, {P_YCUT, .75f}, {P_YREL, .6f}, {P_GATED, .5f}}},
+    {"growl", {{P_RESYN, 0}, {P_SYNTH, .7f}, {P_YWAVE, PY_WEST}, {P_MORPH, .5f}, {P_FOLD, .2f}, {P_FM, .45f}, {P_RATIO, 0}, {P_SYM, .4f}, {P_YCUT, .4f}, {P_YRES, .6f}, {P_YLOUD, .6f}}},
+    {"hollow reed", {{P_RESYN, 0}, {P_SYNTH, .7f}, {P_YWAVE, PY_WEST}, {P_MORPH, .25f}, {P_FOLD, .12f}, {P_FM, .2f}, {P_RATIO, 5}, {P_YCUT, .5f}, {P_YRES, .45f}, {P_YBRIGHT, .6f}}},
+    {"acid wire", {{P_RESYN, 0}, {P_SYNTH, .7f}, {P_YWAVE, PY_WEST}, {P_MORPH, .75f}, {P_YOCT, -1}, {P_YCUT, .32f}, {P_YRES, .8f}, {P_YDRIVE, .4f}, {P_FENV, .5f}, {P_FDECAY, .45f}, {P_YGLIDE, .25f}, {P_YLOUD, .5f}}},
+    {"its own shadow", {{P_OWN, .6f}, {P_RESYN, 0}, {P_SYNTH, .6f}, {P_YWAVE, PY_WEST}, {P_MORPH, 1}, {P_FOLD, .25f}, {P_YOCT, -1}, {P_YCUT, .5f}, {P_YREL, .5f}}},
+    {"itself, folded", {{P_RESYN, 0}, {P_SYNTH, .35f}, {P_OWN, .3f}, {P_YWAVE, PY_THRU}, {P_YSHAPE, 0}, {P_FOLD, .45f}, {P_SYM, .3f}, {P_YCUT, .6f}, {P_YRES, .4f}, {P_YLOUD, .5f}}},
+    {"low-pass plucks", {{P_RESYN, 0}, {P_SYNTH, .8f}, {P_YWAVE, PY_WEST}, {P_FOLD, .3f}, {P_FM, .25f}, {P_GATED, .9f}, {P_FENV, .4f}, {P_FDECAY, .3f}, {P_YCUT, .45f}, {P_YREL, .55f}, {P_ARP, 5}, {P_HARMONY, FH_TRIAD}}},
+    {"warm pad", {{P_RESYN, .3f}, {P_SYNTH, .6f}, {P_YWAVE, PY_WEST}, {P_MORPH, .75f}, {P_YWAVE2, PY_WIDE}, {P_YSHAPE, .4f}, {P_YMIX2, .5f}, {P_YCUT, .42f}, {P_YATT, .55f}, {P_YREL, .7f}, {P_HARMONY, FH_FIFTH}}},
+    {"bells from breath", {{P_RESYN, .8f}, {P_SYNTH, .35f}, {P_RSPREAD, .5f}, {P_RBLUR, .55f}, {P_YWAVE, PY_WEST}, {P_FM, .48f}, {P_RATIO, 9}, {P_YREL, .7f}, {P_YCUT, .8f}}},
+    {"phase organ", {{P_RESYN, 0}, {P_SYNTH, .7f}, {P_YWAVE, PY_WEST}, {P_MORPH, .3f}, {P_FOLD, .2f}, {P_YFILT, PF_PHASE}, {P_YCUT, .5f}, {P_YRES, .3f}, {P_HARMONY, FH_OCTAVE}, {P_YLOUD, .3f}}},
+    {"singing machine", {{P_RESYN, 0}, {P_SYNTH, .8f}, {P_YWAVE, PY_WEST}, {P_MORPH, .75f}, {P_YFILT, PF_MOUTH}, {P_YRES, .5f}, {P_YDRIVE, .2f}}},
+    {"robot chord", {{P_RESYN, 0}, {P_SYNTH, 0}, {P_VOC, .9f}, {P_YWAVE, PY_WIDE}, {P_YSHAPE, .5f}, {P_HARMONY, FH_TRIAD}}},
+    {"torn metal", {{P_RESYN, .5f}, {P_RSPREAD, .7f}, {P_SYNTH, .3f}, {P_YWAVE, PY_RING}, {P_YSHAPE, .35f}, {P_YDIRT, PD_FOLD}, {P_YDRIVE, .45f}, {P_YFILT, PF_WIDE}, {P_YCUT, .55f}, {P_YRES, .5f}}},
+    {"cloud of itself", {{P_OWN, .4f}, {P_RESYN, .5f}, {P_RBLUR, .7f}, {P_RHARM, .5f}, {P_SYNTH, 0}, {P_TEX, .7f}, {P_TPITCH, PG_STACK}, {P_TREACH, .6f}}},
+    {"crushed bass", {{P_RESYN, 0}, {P_SYNTH, .8f}, {P_YWAVE, PY_WEST}, {P_MORPH, .5f}, {P_YOCT, -2}, {P_YDIRT, PD_CRUSH}, {P_YDRIVE, .5f}, {P_FOLD, .2f}, {P_YCUT, .5f}, {P_YRES, .3f}, {P_FENV, .3f}}}};
 static _Atomic float val[P_N]; static float g(int i) { return atomic_load_explicit(&val[i], memory_order_relaxed); }
 static _Atomic float stick[4]; static atomic_int frozen, panic_, run = 1;
 static PwSynth syn; static Fx fx; static float mic_in[8192], mic_l[8192], mic_r[8192], mic_f[PN_FEEDS][8192], feed_now[PN_FEEDS][4096]; static atomic_uint in_w, out_w; static unsigned out_r; static sem_t go; static atomic_uint late;
@@ -66,23 +90,30 @@ static void played(int hw, const uint8_t *m, int n)
     for (int i = 0; i < PY_VOICES; i++) { float x = 0; if (k[i].on) { int a = k[i].ch, b = pz_master(&z, hw, a); x = k[i].note + tune[k[i].note % 12] + bend[a] * pz_range(&z, hw, a, g(P_BEND)) + (b >= 0 && b != a ? bend[b] * pz_range(&z, hw, b, g(P_BEND)) : 0); x = 440 * powf(2, (x - 69) / 12); } atomic_store(&play_hz[i], x); }
 }
 /* any of the effect's settings can be moved by something heard in the sound: which, and how far (of its whole range) */
-enum { MV_NONE, MV_LOUD, MV_BREATH, MV_BRIGHT, MV_THROAT, MV_JAW, MV_TONGUE, MV_NOTE, MV_WAVE, MV_N }; static const char *const movers[MV_N] = {"nothing", "loudness", "breath noise", "brightness", "throat", "jaw (1st formant)", "tongue (2nd formant)", "how high the note is", "a slow wave"};
+enum { MV_NONE, MV_LOUD, MV_BREATH, MV_BRIGHT, MV_THROAT, MV_JAW, MV_TONGUE, MV_NOTE, MV_WAVE, MV_HOLLOW, MV_ROUGH, MV_N }; static const char *const movers[MV_N] = {"nothing", "loudness", "breath noise", "brightness", "throat", "jaw (1st formant)", "tongue (2nd formant)", "how high the note is", "a slow wave", "hollowness", "roughness, growl"};
 static atomic_int mv_by[P_N]; static _Atomic float mv_far[P_N];
-static int movable(int i) { return (i >= P_OWN && i <= P_TEX) || (i >= P_RPITCH && i <= P_RSPEED) || i == P_YSHAPE || (i >= P_YCUT && i <= P_YGLIDE) || i == P_TSIZE || i == P_TREACH; }
+static int movable(int i) { return (i >= P_OWN && i <= P_TEX) || (i >= P_RPITCH && i <= P_RSPEED) || i == P_YSHAPE || (i >= P_YCUT && i <= P_YGLIDE) || i == P_TSIZE || i == P_TREACH || i == P_YSTEP2 || i == P_YMIX2 || i == P_YDRIVE || i == P_ARP || i == P_WAVE || i == P_MORPH || i == P_FM || (i >= P_FEEDBACK && i <= P_FDECAY); }
 static float gm(int i)
 {
     int by = atomic_load_explicit(&mv_by[i], memory_order_relaxed); float v = g(i), x; if (by == MV_NONE) return v;
-    if (by == MV_LOUD) { x = (20 * log10f(atomic_load(&fx.loud) + 1e-6f) + 48) / 42; x = x < 0 ? 0 : x > 1 ? 1 : x; } else if (by == MV_BRIGHT) x = atomic_load(&fx.bright); else if (by == MV_NOTE) { x = log2f(atomic_load(&fx.last) / 82.4f) / 4; x = x < 0 ? 0 : x > 1 ? 1 : x; } else if (by == MV_WAVE) x = .5f + .5f * sinf((atomic_load(&fx.at) % 384000) * (6.2831853f / 384000)); else x = atomic_load(&h_val[by - 1]);
+    if (by == MV_LOUD) { x = (20 * log10f(atomic_load(&fx.loud) + 1e-6f) + 48) / 42; x = x < 0 ? 0 : x > 1 ? 1 : x; } else if (by == MV_BRIGHT) x = atomic_load(&fx.bright); else if (by == MV_HOLLOW) x = atomic_load(&fx.hollow); else if (by == MV_ROUGH) x = atomic_load(&fx.rough); else if (by == MV_NOTE) { x = log2f(atomic_load(&fx.last) / 82.4f) / 4; x = x < 0 ? 0 : x > 1 ? 1 : x; } else if (by == MV_WAVE) x = .5f + .5f * sinf(6.2831853f * atomic_load(&fx.slow)); else x = atomic_load(&h_val[by - 1]);
     v += x * atomic_load(&mv_far[i]) * (par[i].hi - par[i].lo); return v < par[i].lo ? par[i].lo : v > par[i].hi ? par[i].hi : v;
 }
 /* the effect's settings, the same for both of its threads */
+static int layer_of(int e) { return e == E_RESYN ? P_RESYN : e == E_VOC ? P_VOC : e == E_GRAINS ? P_TEX : e == E_NONE ? -1 : P_SYNTH; }
+static int runs(int layer) { return layer_of(g(P_ENGINE)) == layer || layer_of(g(P_ENGINE2)) == layer; }         /* two at most, so that there is time for them */
+static int mono(void) { int a = g(P_ENGINE), b = g(P_ENGINE2); return (a == E_MONO || b == E_MONO) && a != E_POLY && b != E_POLY; }
+static const float ratios[12] = {.5f, 2.f / 3, 1, 1.5f, 2, 2.5f, 3, 3.5f, 4, 5.07f, 7, 9};
 static void fx_params(FxParams *p)
 {
     float st[4]; for (int i = 0; i < 4; i++) st[i] = atomic_load(&stick[i]); float gt = g(P_GATE), sh = gm(P_YSHAPE) + .5f * st[2], cu = gm(P_YCUT) + .4f * st[3], ha = gm(P_RHARM) + (st[1] > 0 ? st[1] : 0);
-    *p = (FxParams){.own = gm(P_OWN), .resyn = gm(P_RESYN), .synth = gm(P_SYNTH), .voc = gm(P_VOC), .from = g(P_FROM), .chords = g(P_CHORDS) > .5f, .gate = .001f + gt * gt * .1f, .freeze = atomic_load(&frozen),
+    *p = (FxParams){.own = gm(P_OWN), .resyn = gm(P_RESYN), .synth = gm(P_SYNTH), .voc = gm(P_VOC), .from = g(P_FROM), .chords = g(P_CHORDS) > .5f, .gate = .001f + gt * gt * .1f, .freeze = atomic_load(&frozen), .harmony = g(P_HARMONY), .keep = g(P_KEEP) > .5f, .arp = gm(P_ARP), .order = g(P_ORDER), .wave = gm(P_WAVE),
         .R = {.pitch = gm(P_RPITCH), .formant = gm(P_RFORM) + 12 * st[0], .speed = gm(P_RSPEED), .spread = gm(P_RSPREAD), .blur = gm(P_RBLUR), .detail = gm(P_RDETAIL), .breath = 2 * gm(P_RBREATH), .harm = ha > 1 ? 1 : ha, .sub = gm(P_RSUB), .pull = gm(P_RPULL), .scale = g(P_NOTES), .key = g(P_KEY)},
-        .Y = {.wave = g(P_YWAVE), .octave = g(P_YOCT), .shape = sh < 0 ? 0 : sh > 1 ? 1 : sh, .cutoff = cu < 0 ? 0 : cu > 1 ? 1 : cu, .res = gm(P_YRES), .loud = gm(P_YLOUD), .bright = gm(P_YBRIGHT), .attack = gm(P_YATT), .release = gm(P_YREL), .glide = gm(P_YGLIDE), .voices = g(P_YVOICES)},
+        .Y = {.wave = g(P_YWAVE), .octave = g(P_YOCT), .shape = sh < 0 ? 0 : sh > 1 ? 1 : sh, .cutoff = cu < 0 ? 0 : cu > 1 ? 1 : cu, .res = gm(P_YRES), .loud = gm(P_YLOUD), .bright = gm(P_YBRIGHT), .attack = gm(P_YATT), .release = gm(P_YREL), .glide = gm(P_YGLIDE), .voices = g(P_YVOICES), .wave2 = g(P_YWAVE2), .step2 = gm(P_YSTEP2), .mix2 = gm(P_YMIX2), .filter = g(P_YFILT), .dirt = g(P_YDIRT), .drive = gm(P_YDRIVE), .morph = gm(P_MORPH), .fm = gm(P_FM), .ratio = ratios[(int)g(P_RATIO)], .feedback = gm(P_FEEDBACK), .fold = gm(P_FOLD), .symmetry = gm(P_SYM), .gate = gm(P_GATED), .env = gm(P_FENV), .decay = gm(P_FDECAY)},
         .G = {.amount = gm(P_TEX), .size = gm(P_TSIZE), .reach = gm(P_TREACH), .pitch = g(P_TPITCH)}};
+    if (!runs(P_RESYN)) p->resyn = 0; if (!runs(P_VOC)) p->voc = 0; if (!runs(P_SYNTH)) p->synth = 0; if (!runs(P_TEX)) p->G.amount = 0;        /* what isn't chosen isn't run */
+    if (mono()) p->Y.voices = 1; if (mono() && !p->resyn && !p->voc) p->chords = 0;
+    int asks = p->resyn > 0 || ((p->voc > 0 || p->synth > 0) && (p->from == FX_HEARD || p->Y.wave == PY_SOURCE || p->Y.wave2 == PY_SOURCE || p->Y.morph > .74f)); for (int i = 0; i < P_N && !asks; i++) { int by = atomic_load(&mv_by[i]); asks = by == MV_NOTE || by == MV_HOLLOW; } p->deaf = !asks && g(P_OUT) < .5f;
     pt_get(g(P_TUNE), g(P_KEY), p->R.tune);
     if (p->from == FX_PLAYED) { p->nplay = PY_VOICES; for (int i = 0; i < PY_VOICES; i++) p->play[i] = atomic_load(&play_hz[i]), p->vol[i] = p->play[i] > 0; }
     if (p->from == FX_DRONE) { float d = g(P_DRONE); p->nplay = 1; p->play[0] = 440 * powf(2, ((d < 1 ? 13 : d) + 23 - 69) / 12); p->vol[0] = 1; }
@@ -173,16 +204,20 @@ static void present(void) { static int f, idle; if (reset) make_screen(reset == 
 #define HOT 0xf08c5a
 static void txt(int x, int y, const char *s, uint32_t c) { gfx_text(x, y, s, c, FONT_SMALL); }
 /* what each area shows, a page at a time */
-typedef struct { const char *name; int8_t row[17]; } Page;
+typedef struct { const char *name; int8_t row[24]; } Page;
 #define END -1
 #define MIDI_ROWS {P_OUT, P_PORT, P_STEPS, P_CC1, P_CC2, P_CC3, P_CC4, P_CC5, P_CC6, END}
-static const Page pages[3][6] = {
+static const Page pages[3][9] = {
     {{"SOUND", {P_MODEL, P_BRIGHT, P_AIRN, P_GROWL, P_VIB, P_SPACE, P_LEVEL, P_SLUR, END}}, {"SCALE", {P_KEY, P_NOTES, P_TUNE, END}}, {"MIDI", {P_MPE, P_BEND, P_OUT, P_PORT, END}}},
     {{"SOUND", {P_MODE, P_BODY, P_SPLIT, P_SOURCE, P_KIND, P_DRONE, P_HALL, END}}, {"MIDI", MIDI_ROWS}, {"SETUP", {P_GATE, P_DRY, P_FEEDS, END}}},
-    {{"MIX", {P_MODE, P_OWN, P_RESYN, P_SYNTH, P_VOC, P_TEX, P_FROM, P_DRONE, P_CHORDS, END}}, {"RESYNTH", {P_RPITCH, P_RFORM, P_RHARM, P_RSUB, P_RSPREAD, P_RBLUR, P_RDETAIL, P_RBREATH, P_RSPEED, P_RPULL, P_KEY, P_NOTES, P_TUNE, END}},
-     {"SYNTH", {P_YWAVE, P_YSHAPE, P_YOCT, P_YCUT, P_YRES, P_YLOUD, P_YBRIGHT, P_YATT, P_YREL, P_YGLIDE, P_YVOICES, END}}, {"GRAINS", {P_TSIZE, P_TREACH, P_TPITCH, END}}, {"MIDI", MIDI_ROWS}, {"SETUP", {P_GATE, P_MPE, P_BEND, P_FEEDS, END}}}};
-static int page[3], curs[3][6], last_mic = M_FX;
+    {{"MIX", {P_MODE, P_SOUND, P_ENGINE, P_ENGINE2, P_OWN, P_RESYN, P_SYNTH, P_VOC, P_TEX, END}}, {"NOTES", {P_FROM, P_DRONE, P_CHORDS, P_HARMONY, P_ARP, P_ORDER, P_KEY, P_NOTES, P_TUNE, END}}, {"RESYNTH", {P_RPITCH, P_RFORM, P_RHARM, P_RSUB, P_RSPREAD, P_RBLUR, P_RDETAIL, P_RBREATH, P_RSPEED, P_RPULL, P_KEY, P_NOTES, P_TUNE, END}},
+     {"OSC", {P_YWAVE, P_MORPH, P_FM, P_RATIO, P_FEEDBACK, P_YSHAPE, P_FOLD, P_SYM, P_KEEP, P_YOCT, P_YWAVE2, P_YSTEP2, P_YMIX2, P_YGLIDE, P_YVOICES, END}}, {"FILTER", {P_YDIRT, P_YDRIVE, P_YFILT, P_YCUT, P_YRES, P_YLOUD, P_YBRIGHT, P_FENV, P_FDECAY, P_GATED, P_YATT, P_YREL, P_WAVE, END}}, {"GRAINS", {P_TSIZE, P_TREACH, P_TPITCH, END}}, {"MIDI", MIDI_ROWS}, {"SETUP", {P_GATE, P_MPE, P_BEND, P_FEEDS, END}}}};
+static int page[3], curs[3][9], last_mic = M_FX;
 static const Page *here(void) { int m = g(P_MODE); return &pages[m][page[m]]; }
+static int has(int m, int i)           /* the pages of engines that aren't running are left out */
+{
+    const char *n = pages[m][i].name; if (m != M_FX) return 1; if (!strcmp(n, "RESYNTH")) return runs(P_RESYN); if (!strcmp(n, "GRAINS")) return runs(P_TEX); if (!strcmp(n, "OSC")) return runs(P_SYNTH) || runs(P_VOC); return strcmp(n, "FILTER") ? 1 : runs(P_SYNTH);
+}
 static int rows(const Page *p) { int n = 0; while (p->row[n] != END) n++; return n; }
 static char note[96]; static Uint32 note_t; static void say(const char *s) { snprintf(note, sizeof note, "%s", s); note_t = SDL_GetTicks(); }
 static void nname(float hz, char *o) { static const char *const nn[] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"}; float n = 69 + 12 * log2f(hz / 440); int k = lrintf(n); sprintf(o, "%s%d %+d", nn[((k % 12) + 12) % 12], k / 12 - 1, (int)lrintf((n - k) * 100)); }
@@ -190,17 +225,20 @@ static void meter(int x, int y, const char *s, float v, uint32_t c) { txt(x, y, 
 static void shown(int i, char *o)
 {
     float v = g(i); static const char *const keys[] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"}; static const char *const kinds[] = {"bowed strings", "reed", "glass"}, *const froms[] = {"what it hears", "MIDI", "a drone"}, *const gps[] = {"as heard", "octave down", "a fifth up", "octave up", "all of these"};
-    switch (i) { case P_MODE: strcpy(o, modes[(int)v]); break; case P_FROM: strcpy(o, froms[(int)v]); break; case P_YWAVE: strcpy(o, py_waves[(int)v]); break; case P_TPITCH: strcpy(o, gps[(int)v]); break; case P_RPITCH: case P_RFORM: sprintf(o, "%+d semitones", (int)v); break; case P_YOCT: sprintf(o, "%+d", (int)v); break; case P_YVOICES: sprintf(o, "%d", (int)v); break; case P_RSPEED: sprintf(o, "x %.1f", v); break;
-    case P_CC1: case P_CC2: case P_CC3: case P_CC4: case P_CC5: case P_CC6: if (v < 0) strcpy(o, "off"); else sprintf(o, "CC %d", (int)v); break; case P_MODEL: strcpy(o, pw_names[(int)v]); break; case P_KIND: strcpy(o, kinds[(int)v]); break; case P_DRONE: if ((int)g(P_MODE) == M_FX && v < 1) v = 13; if (v < 1) strcpy(o, "follows you"); else nname(440 * powf(2, (v + 23 - 69) / 12), o), *strchr(o, ' ') = 0; break; case P_MPE: strcpy(o, v < 1 ? is_dm(atomic_load(&from_dev)) ? "DM48X: a channel a note" : "when it says so" : v < 2 ? "yes" : v < 3 ? "no" : "a channel a note"); break; case P_OUT: strcpy(o, v < 1 ? "no" : v < 2 ? "as MPE" : v < 3 || (int)g(P_MODE) == M_HORN ? "on one channel" : "chords, one channel"); break; case P_PORT: snprintf(o, 40, "%.39s", to_name[0] ? to_name : "all but the player"); break; case P_SLUR: case P_CHORDS: case P_STEPS: case P_FEEDS: strcpy(o, v > .5f ? "yes" : "no"); break; case P_KEY: strcpy(o, keys[(int)v]); break; case P_NOTES: strcpy(o, ps_name(v)); break; case P_TUNE: snprintf(o, 40, "%s", pt_name(v)); break; case P_BEND: sprintf(o, "%d semitones", (int)v); break; default: sprintf(o, par[i].lo < 0 ? "%+d%%" : "%d%%", (int)lrintf(v * 100)); }
+    switch (i) { case P_MODE: strcpy(o, modes[(int)v]); break; case P_FROM: strcpy(o, froms[(int)v]); break; case P_YWAVE: case P_YWAVE2: strcpy(o, py_waves[(int)v]); break; case P_YFILT: strcpy(o, py_filters[(int)v]); break; case P_YDIRT: strcpy(o, py_dirts[(int)v]); break; case P_HARMONY: strcpy(o, fx_harmonies[(int)v]); break; case P_ORDER: strcpy(o, fx_arps[(int)v]); break; case P_ARP: if (v <= 0) strcpy(o, "together"); else sprintf(o, "%.2f a second", v); break; case P_ENGINE: case P_ENGINE2: strcpy(o, engines[(int)v]); break; case P_SOUND: strcpy(o, sounds[(int)v].name); break; case P_RATIO: sprintf(o, "%.4g : 1", ratios[(int)v]); break; case P_WAVE: if (v >= 1) sprintf(o, "%.1f a second", v); else sprintf(o, "%.0f s long", 1 / v); break; case P_TPITCH: strcpy(o, gps[(int)v]); break; case P_RPITCH: case P_RFORM: case P_YSTEP2: sprintf(o, "%+d semitones", (int)v); break; case P_YOCT: sprintf(o, "%+d", (int)v); break; case P_YVOICES: sprintf(o, "%d", (int)v); break; case P_RSPEED: sprintf(o, "x %.1f", v); break;
+    case P_CC1: case P_CC2: case P_CC3: case P_CC4: case P_CC5: case P_CC6: if (v < 0) strcpy(o, "off"); else sprintf(o, "CC %d", (int)v); break; case P_MODEL: strcpy(o, pw_names[(int)v]); break; case P_KIND: strcpy(o, kinds[(int)v]); break; case P_DRONE: if ((int)g(P_MODE) == M_FX && v < 1) v = 13; if (v < 1) strcpy(o, "follows you"); else nname(440 * powf(2, (v + 23 - 69) / 12), o), *strchr(o, ' ') = 0; break; case P_MPE: strcpy(o, v < 1 ? is_dm(atomic_load(&from_dev)) ? "DM48X: a channel a note" : "when it says so" : v < 2 ? "yes" : v < 3 ? "no" : "a channel a note"); break; case P_OUT: strcpy(o, v < 1 ? "no" : v < 2 ? "as MPE" : v < 3 || (int)g(P_MODE) == M_HORN ? "on one channel" : "chords, one channel"); break; case P_PORT: snprintf(o, 40, "%.39s", to_name[0] ? to_name : "all but the player"); break; case P_SLUR: case P_CHORDS: case P_KEEP: case P_STEPS: case P_FEEDS: strcpy(o, v > .5f ? "yes" : "no"); break; case P_KEY: strcpy(o, keys[(int)v]); break; case P_NOTES: strcpy(o, ps_name(v)); break; case P_TUNE: snprintf(o, 40, "%s", pt_name(v)); break; case P_BEND: sprintf(o, "%d semitones", (int)v); break; default: sprintf(o, par[i].lo < 0 ? "%+d%%" : "%d%%", (int)lrintf(v * 100)); }
 }
+static int lev(int layer) { return runs(layer) && g(layer) > 0; }
 static int in_use(int k)
 {
     int fx_ = (int)g(P_MODE) == M_FX;
     if (k == P_PORT || k == P_STEPS || (k >= P_CC1 && k <= P_CC6)) return g(P_OUT) > .5f;
     if (!fx_) return 1;
+    if (k == P_RESYN || k == P_VOC || k == P_SYNTH || k == P_TEX) return runs(k);
+    if (k == P_CHORDS && mono() && !lev(P_RESYN) && !lev(P_VOC)) return 0; if (k == P_YVOICES && mono()) return 0;
     if (k == P_DRONE) return (int)g(P_FROM) == FX_DRONE; if (k == P_CHORDS) return g(P_FROM) < 1; if (k == P_MPE || k == P_BEND) return (int)g(P_FROM) == FX_PLAYED;
-    if (k == P_RSPEED) return g(P_RESYN) > 0 && atomic_load(&phrase_is) == PR_PHRASE; if (k == P_RFORM) return g(P_RESYN) > 0 || g(P_VOC) > 0;
-    if ((k >= P_RPITCH && k <= P_RPULL) || k == P_KEY || k == P_NOTES || k == P_TUNE) return g(P_RESYN) > 0; if (k >= P_YWAVE && k <= P_YVOICES) return g(P_SYNTH) > 0 || g(P_VOC) > 0; if (k >= P_TSIZE && k <= P_TPITCH) return g(P_TEX) > 0;
+    if (k == P_RSPEED) return lev(P_RESYN) && atomic_load(&phrase_is) == PR_PHRASE; if (k == P_RFORM) return lev(P_RESYN) || lev(P_VOC);
+    if ((k >= P_RPITCH && k <= P_RPULL) || k == P_KEY || k == P_NOTES || k == P_TUNE) return lev(P_RESYN) || g(P_HARMONY) > 0; if (k == P_ORDER) return g(P_ARP) > 0; if (k == P_YCUT || k == P_YLOUD || k == P_YBRIGHT) return (int)g(P_YFILT) != PF_MOUTH && (lev(P_SYNTH)); if (k >= P_MORPH && k <= P_FEEDBACK) return ((int)g(P_YWAVE) == PY_WEST || ((int)g(P_YWAVE2) == PY_WEST && g(P_YMIX2) > 0)) && (lev(P_SYNTH) || lev(P_VOC)); if (k >= P_FOLD && k <= P_FDECAY) return lev(P_SYNTH); if (k == P_YSHAPE && (int)g(P_YWAVE) == PY_WEST && g(P_YMIX2) <= 0) return 0; if (k == P_YWAVE2 || k == P_YSTEP2 || k == P_YMIX2 || k == P_KEEP) return lev(P_SYNTH) || lev(P_VOC); if (k == P_YFILT || k == P_YDIRT || k == P_YDRIVE) return lev(P_SYNTH); if (k >= P_YWAVE && k <= P_YVOICES) return lev(P_SYNTH) || lev(P_VOC); if (k >= P_TSIZE && k <= P_TPITCH) return lev(P_TEX);
     return 1;
 }
 /* a closer look at one setting: finer steps, what it does, and what moves it */
@@ -212,15 +250,20 @@ static const char *about(int k)
     case P_FROM: return "Who plays the resynthesis, synth and vocoder. Your sound shapes them."; case P_CHORDS: return "Up to four notes at once. Off: one, whatever sounds."; case P_DRONE: return "The note it stays on, for sounds with no pitch of their own.";
     case P_RPITCH: return "Moves the notes. The formants stay where they are."; case P_RFORM: return "Moves the formants, and the vocoder's: a larger or smaller body."; case P_RHARM: return "New harmonics over each note, up to the 16th."; case P_RSUB: return "An octave under each note, hollow."; case P_RSPREAD: return "Partials further apart, or closer: bells, metal, glass."; case P_RBLUR: return "Each partial takes its time: from a smear to a held cloud.";
     case P_RDETAIL: return "How many partials: 3 at 0, 48 at 100%. Fewer is lighter work."; case P_RBREATH: return "The noise between the partials. 50% is as played."; case P_RPULL: return "Every partial goes to the nearest note of Key and Notes in the key."; case P_RSPEED: return "For a phrase (X): 0 stands still, below 0 is backwards.";
-    case P_YWAVE: return "\"The sound itself\" goes straight into the filter: the quickest of all."; case P_YSHAPE: return "Folding, detune, pulse width or FM depth, as the waveform has it."; case P_YCUT: return "Where the filter starts."; case P_YRES: return "How much the filter sings."; case P_YLOUD: return "Play harder and the filter opens."; case P_YBRIGHT: return "A brighter sound opens the filter.";
+    case P_YWAVE: return "\"The sound itself\" goes straight into the filter: the quickest of all."; case P_YSHAPE: return "Folding, detune, pulse width or FM depth, as the waveform has it."; case P_YCUT: return "Where the filter starts. It follows the notes by half."; case P_YRES: return "How much the filter sings."; case P_YLOUD: return "Play harder and the filter opens."; case P_YBRIGHT: return "A brighter sound opens the filter.";
     case P_YATT: return "3 ms to 1 s."; case P_YREL: return "How long a note rings on: 10 ms to 5 s."; case P_YGLIDE: return "0: each note has a voice of its own. More: one voice slides."; case P_YVOICES: return "How many can ring at once. Fewer is lighter work."; case P_TSIZE: return "30 ms to half a second."; case P_TREACH: return "How far back the grains are taken from: now, to 5 seconds ago."; case P_GATE: return "Quieter than this is taken as silence.";
+    case P_ENGINE: return "What is made of your sound. Its level is below."; case P_ENGINE2: return "One more beside it. None leaves more of the Brick free."; case P_SOUND: return "A starting point. It sets the layers, the synth and what it needs."; case P_MORPH: return "West coast: sine, triangle, square, saw, and your sound's own wave."; case P_FM: return "West coast: a sine bends the waveform. Softly at first."; case P_RATIO: return "The bending sine's pitch to the note's. Whole numbers ring true."; case P_FEEDBACK: return "The bending sine bends itself too: brighter, then rough.";
+    case P_FOLD: return "Folds any waveform over on itself, up to two times and more."; case P_SYM: return "Folds one side sooner: even harmonics."; case P_GATED: return "A quieter note is a duller one too, as through a vactrol."; case P_FENV: return "Opens the filter as a note starts; below 0 closes it."; case P_FDECAY: return "How long that takes to fall: 10 ms to 3 s.";
+    case P_YWAVE2: return "A second oscillator beside the first."; case P_YSTEP2: return "How far from the first: 7 is a fifth, 12 an octave, .1 a slow beat."; case P_YMIX2: return "0 only the first, 50% both, 100% only the second."; case P_YFILT: return "\"Your mouth\": your two formants shape it, as if it were sung.";
+    case P_YDIRT: return "Warm rounds off, fold adds harmonics, crush makes it coarse."; case P_YDRIVE: return "Before the filter, for each voice alone: chords stay clear."; case P_KEEP: return "Yes: the waveform made from the sound stays as it is now. Play on with it.";
+    case P_HARMONY: return "Notes added in the key, for the synth and vocoder."; case P_ARP: return "The notes of a chord or harmony in turn. 0: together."; case P_ORDER: return "The order they come in."; case P_WAVE: return "The speed of \"a slow wave\", which can move other settings.";
     case P_BEND: return "Semitones for a full bend, for a controller that doesn't say."; case P_SLUR: return "For a wind controller on one channel. Off: chords."; default: return k >= P_CC1 && k <= P_CC6 ? "The controller number it is sent as. Below 0: off." : ""; }
 }
-static float fine(int k) { return par[k].step < 1 ? par[k].hi - par[k].lo > 2.5f ? .01f : .002f : k == P_RPITCH || k == P_RFORM ? .05f : par[k].step; }
+static float fine(int k) { return par[k].step < 1 ? par[k].hi - par[k].lo > 2.5f ? .01f : .002f : k == P_RPITCH || k == P_RFORM || k == P_YSTEP2 ? .05f : par[k].step; }
 static void draw_pop(int k, const char *nm)
 {
     char a[40], t[96]; const int x = 28, y = 186, w = 584; gfx_fill(x - 3, y - 3, w + 6, 226, ACC); gfx_fill(x, y, w, 220, BG); gfx_text(x + 16, y + 10, nm, ACC, FONT_LARGE);
-    float v = g(k); shown(k, a); if (par[k].step < 1 && k != P_RSPEED) sprintf(a, "%.1f%%", v * 100); if (k == P_RPITCH || k == P_RFORM) sprintf(a, "%+.2f semitones", v); if (k == P_RSPEED) sprintf(a, "x %.2f", v);
+    float v = g(k); shown(k, a); if (par[k].step < 1 && k != P_RSPEED && k != P_ARP && k != P_WAVE) sprintf(a, "%.1f%%", v * 100); if (k == P_RPITCH || k == P_RFORM || k == P_YSTEP2) sprintf(a, "%+.2f semitones", v); if (k == P_RSPEED) sprintf(a, "x %.2f", v);
     int by = atomic_load(&mv_by[k]), n = movable(k) ? 3 : 1; float far_ = atomic_load(&mv_far[k]); const char *const names[3] = {"Value", "Moved by", "How far"};
     for (int i = 0; i < n; i++) { int q = y + 48 + 32 * i; gfx_fill(x + 8, q, w - 16, 28, i == pop_at ? 0x2c4047 : PAN); if (i == pop_at) gfx_fill(x + 8, q, 4, 28, ACC); txt(x + 22, q + 5, names[i], i == 2 && !by ? 0x506065 : INK); if (i == 2) sprintf(t, "%+d%%", (int)lrintf(far_ * 100)); txt(x + 130, q + 5, i == 0 ? a : i == 1 ? movers[by] : t, i == 2 && !by ? 0x506065 : ACC); }
     float lo = par[k].lo, span = par[k].hi - lo, u = (v - lo) / span; int bx = x + 340, bw = 220, by_ = y + 48 + 10; gfx_fill(bx, by_, bw, 8, 0x12181b); gfx_fill(bx, by_, (int)(bw * u), 8, ACC);
@@ -245,7 +288,7 @@ static void draw_top(int mode, int y0)
 static void draw_pages(int mode, int y0, const char *foot)
 {
     gfx_fill(0, y0, W, H - y0, BG); touched(y0, H); char t[96], a[40];
-    for (int i = 0, x = 16; i < 6 && pages[mode][i].name; i++) { int w = (int)strlen(pages[mode][i].name) * 9 + 18; if (i == page[mode]) gfx_fill(x, y0, w, 24, 0x2c4047); txt(x + 9, y0 + 3, pages[mode][i].name, i == page[mode] ? ACC : DIM); x += w + 6; }
+    for (int i = 0, x = 16; i < 9 && pages[mode][i].name; i++) { if (!has(mode, i)) continue; int w = (int)strlen(pages[mode][i].name) * 9 + 14; if (i == page[mode]) gfx_fill(x, y0, w, 24, 0x2c4047); txt(x + 7, y0 + 3, pages[mode][i].name, i == page[mode] ? ACC : DIM); x += w + 3; }
     const Page *p = here(); int n = rows(p), c = curs[mode][page[mode]], fit = (H - 36 - (y0 + 28)) / 30, top = c - fit / 2; if (top > n - fit) top = n - fit; if (top < 0) top = 0;
     for (int i = 0; i < fit && top + i < n; i++) { int k = p->row[top + i], y = y0 + 34 + i * 30, on = top + i == c, used = in_use(k); const char *nm = par[k].name; if (!strncmp(nm, "Mic: ", 5)) nm += 5; if (k == P_MODE) nm = "What it does"; if (mode == M_FX && k == P_DRONE) nm = "Drone";
         gfx_fill(12, y - 4, W - 24, 27, on ? 0x2c4047 : PAN); if (on) gfx_fill(12, y - 4, 4, 27, ACC); snprintf(t, sizeof t, "%c%s", nm[0] >= 'a' && nm[0] <= 'z' ? nm[0] - 32 : nm[0], nm + 1); txt(28, y, t, used ? INK : 0x506065); shown(k, a); txt(330, y, a, used ? ACC : 0x506065); if (mode == M_FX && atomic_load(&mv_by[k])) gfx_disc(318, y + 9, 4, HOT);
@@ -272,7 +315,17 @@ static void look_ports(void)       /* the chosen port by its name: numbers move 
     if (announce && n) { announce = 0; pthread_mutex_lock(&txm); pe_announce(tx, 0); pthread_mutex_unlock(&txm); }
 }
 static void next_port(int d) { int n = midi_count(), at = 0; char nm[40]; for (int i = 0; i < n; i++) if (to_name[0] && midi_port_name(i, nm, sizeof nm) && !strcmp(nm, to_name)) at = i + 1; at = (at + d + n + 1) % (n + 1); pthread_mutex_lock(&txm); pe_off(&mpe, tx, 0); pthread_mutex_unlock(&txm); if (!at || !midi_port_name(at - 1, to_name, sizeof to_name)) to_name[0] = 0; dirty = 1; dirty_t = SDL_GetTicks(); }
-static void set(int i, float v) { v = v < par[i].lo ? par[i].lo : v > par[i].hi ? par[i].hi : v; if (i == P_TUNE && v >= pt_count()) v = pt_count() - 1; if (i == P_MODE && (int)g(P_MODE) != M_HORN && v < 1) v = 1; if (i == P_OUT && (int)g(P_MODE) == M_HORN && v > S_ONE) v = S_ONE;
+static void a_sound(int n)            /* everything of the synthesis to its usual place, then what this sound has of its own */
+{
+    for (int k = P_OWN; k < P_N; k++) if (k != P_SOUND && k != P_FROM && k != P_CHORDS && !(k >= P_CC1 && k <= P_CC6)) atomic_store(&val[k], par[k].def), atomic_store(&mv_by[k], 0);
+    for (int k = 0; k < 16 && sounds[n].set[k].p; k++) atomic_store(&val[sounds[n].set[k].p], sounds[n].set[k].v);
+    int solo = n == 5 || n == 16;      /* acid wire, crushed bass */
+    { const int e[4] = {solo ? E_MONO : E_POLY, E_VOC, E_RESYN, E_GRAINS}; int c = 0; atomic_store(&val[P_ENGINE2], E_NONE); for (int k = 0; k < 4 && c < 2; k++) if (g(layer_of(e[k])) > 0) atomic_store(&val[c++ ? P_ENGINE2 : P_ENGINE], e[k]); }
+    if (n == 1) atomic_store(&mv_by[P_FOLD], MV_LOUD), atomic_store(&mv_far[P_FOLD], .5f);
+    if (n == 3) atomic_store(&mv_by[P_FEEDBACK], MV_ROUGH), atomic_store(&mv_far[P_FEEDBACK], .8f);
+    if (n == 11) atomic_store(&mv_by[P_YCUT], MV_WAVE), atomic_store(&mv_far[P_YCUT], .3f);
+}
+static void set(int i, float v) { if (i == P_SOUND && v >= 1 && v <= par[i].hi) a_sound(v); if ((i == P_ENGINE || i == P_ENGINE2) && v >= 1 && v <= par[i].hi) { int l = layer_of(v); if (g(l) < .05f) atomic_store(&val[l], .7f); } v = v < par[i].lo ? par[i].lo : v > par[i].hi ? par[i].hi : v; if (i == P_TUNE && v >= pt_count()) v = pt_count() - 1; if (i == P_MODE && (int)g(P_MODE) != M_HORN && v < 1) v = 1; if (i == P_OUT && (int)g(P_MODE) == M_HORN && v > S_ONE) v = S_ONE;
     if (i >= P_CC1 && i <= P_CC6) while (v == 6 || v == 38 || (v >= 96 && v <= 101)) v += v > g(i) ? 1 : -1;        /* set-up, not controls */
     atomic_store(&val[i], v); dirty = 1; dirty_t = SDL_GetTicks(); }
 static void save(void) { FILE *f = fopen("pneuma.new", "w"); if (!f) return; for (int i = 0; i < P_N; i++) if (i != P_PORT && i != P_TUNE) fprintf(f, "%s=%g\n", par[i].name, g(i)); for (int i = 0; i < P_N; i++) if (atomic_load(&mv_by[i])) fprintf(f, "%s moved by=%d %g\n", par[i].name, atomic_load(&mv_by[i]), atomic_load(&mv_far[i])); fprintf(f, "Port=%s\nTuning=%s\n", to_name, pt_name(g(P_TUNE))); int ok = !fflush(f) && !fsync(fileno(f)); if (!fclose(f) && ok) rename("pneuma.new", "pneuma.txt"); dirty = 0; }
@@ -281,7 +334,7 @@ static void load(void) { for (int i = 0; i < P_N; i++) atomic_store(&val[i], par
         for (int i = 0; i < P_N; i++) if (!strcmp(l, par[i].name)) { float v = strtof(e + 1, NULL); if (v >= par[i].lo && v <= par[i].hi) atomic_store(&val[i], v); } } fclose(f); }
 static void press(int k)
 {
-    int big = k == BI_L2 || k == BI_R2, d = k == BI_LEFT || k == BI_L2 ? -1 : k == BI_RIGHT || k == BI_R2 ? 1 : 0, m = g(P_MODE), np = 0; while (np < 6 && pages[m][np].name) np++;
+    int big = k == BI_L2 || k == BI_R2, d = k == BI_LEFT || k == BI_L2 ? -1 : k == BI_RIGHT || k == BI_R2 ? 1 : 0, m = g(P_MODE), np = 0; while (np < 9 && pages[m][np].name) np++;
     int *c = &curs[m][page[m]], n = rows(here()), cur = here()->row[*c];
     if (k == BI_SELECT) { pop = !pop; pop_at = 0; return; }
     if (pop) { int mv = m == M_FX && movable(cur), ln = mv ? 3 : 1, by = atomic_load(&mv_by[cur]);
@@ -293,17 +346,18 @@ static void press(int k)
             else if (k == BI_Y) set(cur, cur == P_MODE ? M_FX : par[cur].def); else if (cur == P_PORT) next_port(d); else set(cur, g(cur) + d * fine(cur) * (big ? 10 : 1));
             if (pop_at == 1 && !by && atomic_load(&mv_far[cur]) == 0) atomic_store(&mv_far[cur], .5f);
             dirty = 1; dirty_t = SDL_GetTicks(); if ((int)g(P_MODE) != m) pop = 0; return; } }
-    if (k == BI_UP) *c = (*c + n - 1) % n; if (k == BI_DOWN) *c = (*c + 1) % n; if (k == BI_A) page[m] = (page[m] + 1) % np; if (k == BI_B) page[m] = (page[m] + np - 1) % np;
+    if (k == BI_UP) *c = (*c + n - 1) % n; if (k == BI_DOWN) *c = (*c + 1) % n; if (k == BI_A || k == BI_B) do page[m] = (page[m] + (k == BI_A ? 1 : np - 1)) % np; while (!has(m, page[m]));
     if (d && cur == P_PORT) next_port(d); else if (d) set(cur, g(cur) + d * par[cur].step * (big ? par[cur].step < 1 ? 5 : 12 : 1));
     if (k == BI_Y) set(cur, cur == P_MODE ? M_FX : par[cur].def);
     if (k == BI_L1) { if (m) last_mic = m; atomic_store(&val[P_MODE], m ? M_HORN : last_mic); dirty = 1; dirty_t = SDL_GetTicks(); }
-    if (k == BI_X && m == M_FX) { int s = atomic_load(&phrase_is); atomic_fetch_add(&phrase_go, 1); say(s == PR_LIVE ? "Recording a phrase: X again to play it round" : s == PR_RECORD ? "The phrase, round and round: X for live again" : "Live"); }
+    if (k == BI_X && m == M_FX && !lev(P_RESYN)) say("Phrases are the resynthesis engine's"); else if (k == BI_X && m == M_FX) { int s = atomic_load(&phrase_is); atomic_fetch_add(&phrase_go, 1); say(s == PR_LIVE ? "Recording a phrase: X again to play it round" : s == PR_RECORD ? "The phrase, round and round: X for live again" : "Live"); }
     if (k == BI_START) { pthread_mutex_lock(&txm); if (g(P_OUT) > .5f) { pe_off(&mpe, tx, 0); for (int c = 0; c < 16; c++) { uint8_t m[3] = {0xb0 | c, 123, 0}; tx(0, m, 3); } } pthread_mutex_unlock(&txm); for (int i = 0; i < PY_VOICES; i++) atomic_store(&play_hz[i], 0); atomic_store(&play_clear, 1); atomic_store(&panic_, 3); atomic_store(&frozen, 0); say("Silence"); }
 }
 int main(int argc, char **argv)
 {
     load(); sem_init(&go, 0, 0); pw_init(&syn); fx_init(&fx); pthread_t th;
-    if (argc == 5 && !strcmp(argv[1], "--file")) {      /* tests: a mono float file through the same two threads */
+    if ((argc == 5 || argc == 6) && !strcmp(argv[1], "--file")) {      /* tests: a mono float file through the same two threads; the last: one of the ready-made sounds */
+        if (argc == 6) set(P_SOUND, atoi(argv[5]));
         set(P_MODE, atoi(argv[4])); pthread_create(&th, NULL, worker, NULL); FILE *i = fopen(argv[2], "rb"), *o = fopen(argv[3], "wb"); float m[64], s[128], q[384]; while (fread(m, 4, 64, i) == 64) { for (int k = 0; k < 64; k++) s[2 * k] = s[2 * k + 1] = m[k]; process_mc(s, 2, q, 6, 64, 1, 0); fwrite(q, 4, 384, o); usleep(700); } fclose(o); fprintf(stderr, "late %u\n", atomic_load(&late)); return 0; }
     if (getenv("PN_SOUND")) { FILE *f = fopen(getenv("PN_SOUND"), "rb"); if (f) { fseek(f, 0, SEEK_END); sound_n = ftell(f) / 4; rewind(f); if (sound_n > 0) { float *b = malloc(sound_n * 4); if (fread(b, 4, sound_n, f) == (size_t)sound_n) sound = b; } fclose(f); } }
     perf_init("PN", NULL); mlockall(MCL_CURRENT | MCL_FUTURE); SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
