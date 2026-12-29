@@ -2,7 +2,18 @@
 #include "pn_mpe.h"
 #include <math.h>
 #include <string.h>
-void pz_init(PnZone *z) { memset(z, 0, sizeof *z); for (int i = 0; i < 16; i++) z->range[i] = -1, z->msb[i] = z->lsb[i] = 127; }
+#include <strings.h>
+void pz_init(PnZone *z) { memset(z, 0, sizeof *z); for (int i = 0; i < 16; i++) z->range[i] = -1, z->msb[i] = z->lsb[i] = 127; z->since = 255; }
+static int hole(const PnZone *z) { return z->one || z->since < PZ_RECENT; }
+int pz_note(PnZone *z, int c, int k, int on)
+{
+    int was = hole(z);
+    if (c) { if (on && z->since < 255) z->since++; } else if (on) z->one = k + 1, z->since = 0; else if (z->one == k + 1) z->one = z->since = 0;
+    return was - hole(z);
+}
+void pz_quiet(PnZone *z) { if (z->one) z->one = z->since = 0; }
+int pz_breath(int how, int cc) { return cc == 2 || cc == 11 || (cc == 7 && how == PZ_EACH); }
+int pz_is_dm48(const char *s) { for (; *s; s++) if (!strncasecmp(s, "DM48", 4)) return 1; return 0; }
 int pz_cc(PnZone *z, int c, int cc, int v)
 {
     if (cc == 101) { z->msb[c] = v; return 1; } if (cc == 100) { z->lsb[c] = v; return 1; } if (cc == 98 || cc == 99) { z->msb[c] = z->lsb[c] = 127; return 1; }
@@ -17,6 +28,7 @@ int pz_cc(PnZone *z, int c, int cc, int v)
 int pz_master(const PnZone *z, int how, int c)
 {
     int lo = z->lo, hi = z->hi; if (how == PZ_OFF) return -1;
+    if (how == PZ_EACH && !lo && !hi) return hole(z) ? -1 : 0;
     if (how == PZ_ON && !lo && !hi) lo = 15;
     if (lo && c <= lo) return 0;
     if (hi && c >= 15 - hi) return 15;
@@ -25,13 +37,13 @@ int pz_master(const PnZone *z, int how, int c)
 float pz_range(const PnZone *z, int how, int c, float plain)
 {
     if (z->range[c] >= 0) return z->range[c];
-    int m = pz_master(z, how, c); return m < 0 ? plain : m == c ? 2 : 48;
+    int m = pz_master(z, how, c); return m < 0 || (how == PZ_EACH && !z->lo && !z->hi) ? plain : m == c ? 2 : 48;
 }
 void pe_init(PnMpe *s) { memset(s, 0, sizeof *s); pz_init(&s->z); for (int i = 0; i < 16; i++) s->tone[i] = .5f; }
 static void rpn(int c, int n, int v, PeSend f, void *u) { uint8_t m[6][3] = {{0xb0 | c, 101, 0}, {0xb0 | c, 100, n}, {0xb0 | c, 6, v}, {0xb0 | c, 38, 0}, {0xb0 | c, 101, 127}, {0xb0 | c, 100, 127}}; for (int i = 0; i < 6; i++) f(u, m[i], 3); }
 void pe_announce(PeSend f, void *u) { rpn(0, 6, PE_MEMBERS, f, u); rpn(0, 0, 2, f, u); for (int i = 1; i <= PE_MEMBERS; i++) rpn(i, 0, 48, f, u); }
 static void end(PnMpe *s, int i, int vel, PeSend f, void *u) { if (!s->m[i].on) return; uint8_t m[3] = {0x81 + i, s->m[i].note, vel}; f(u, m, 3); s->m[i].on = 0; s->m[i].age = ++s->t; }
-void pe_off(PnMpe *s, PeSend f, void *u) { for (int i = 0; i < PE_MEMBERS; i++) end(s, i, 64, f, u); }
+void pe_off(PnMpe *s, PeSend f, void *u) { pz_quiet(&s->z); for (int i = 0; i < PE_MEMBERS; i++) end(s, i, 64, f, u); }
 /* what a held note's channel should be saying now, where it has changed */
 static void tell(PnMpe *s, int i, int how, float plain, PeSend f, void *u)
 {
@@ -48,13 +60,15 @@ void pe_in(PnMpe *s, int how, float plain, const uint8_t *b, int n, PeSend f, vo
     if (n < 2 || b[0] >= 0xf0) return;
     int hi = b[0] & 0xf0, c = b[0] & 15;
     if (hi == 0x90 && n > 2 && b[2]) {
+        int r = pz_note(&s->z, c, b[1], 1); if (r && how == PZ_EACH) { if (r > 0) s->bend[0] = 0, s->tone[0] = .5f;             /* what it said as a hole was its own */
+            for (int q = 0; q < PE_MEMBERS; q++) if (s->m[q].on) tell(s, q, how, plain, f, u); }
         int i = -1; for (int q = 0; q < PE_MEMBERS; q++) if (s->m[q].on && s->m[q].ch == c && s->m[q].note == b[1]) end(s, q, 64, f, u);
         for (int q = 0; q < PE_MEMBERS; q++) if (!s->m[q].on && (i < 0 || s->m[q].age < s->m[i].age)) i = q;       /* the longest silent, so no tail is bent */
         if (i < 0) { i = 0; for (int q = 1; q < PE_MEMBERS; q++) if (s->m[q].age < s->m[i].age) i = q; end(s, i, 64, f, u); }
         s->vel[c] = b[2]; s->key[c][b[1]] = 0; s->m[i].on = 1; s->m[i].ch = c; s->m[i].note = b[1]; s->m[i].age = ++s->t; s->m[i].bend = s->m[i].press = s->m[i].tone = -1;
         tell(s, i, how, plain, f, u); uint8_t m[3] = {0x91 + i, b[1], b[2]}; f(u, m, 3); return;                      /* its bend, breath and tone first */
     }
-    if (hi == 0x80 || hi == 0x90) { for (int q = 0; q < PE_MEMBERS; q++) if (s->m[q].on && s->m[q].ch == c && s->m[q].note == b[1]) end(s, q, hi == 0x80 && n > 2 ? b[2] : 64, f, u); return; }
+    if (hi == 0x80 || hi == 0x90) { pz_note(&s->z, c, b[1], 0); for (int q = 0; q < PE_MEMBERS; q++) if (s->m[q].on && s->m[q].ch == c && s->m[q].note == b[1]) end(s, q, hi == 0x80 && n > 2 ? b[2] : 64, f, u); return; }
     if (hi == 0xc0) { uint8_t m[2] = {0xc0, b[1]}; f(u, m, 2); return; }
     if (hi == 0xd0) s->seen[c] = 1, s->breath[c] = b[1] / 127.f;
     else if (n < 3) return;
@@ -62,7 +76,7 @@ void pe_in(PnMpe *s, int how, float plain, const uint8_t *b, int n, PeSend f, vo
     else if (hi == 0xe0) s->bend[c] = ((b[1] | b[2] << 7) - 8192) / 8192.f;
     else if (b[1] == 120 || b[1] == 123) { pe_off(s, f, u); return; }
     else if (pz_cc(&s->z, c, b[1], b[2])) return;
-    else if (b[1] == 2 || b[1] == 11) s->seen[c] = 1, s->breath[c] = b[2] / 127.f;
+    else if (pz_breath(how, b[1])) s->seen[c] = 1, s->breath[c] = b[2] / 127.f;
     else if (b[1] == 74) s->tone[c] = b[2] / 127.f;
     else { uint8_t m[3] = {0xb0, b[1], b[2]}; f(u, m, 3); return; }                                                   /* the rest is for the whole zone */
     for (int q = 0; q < PE_MEMBERS; q++) if (s->m[q].on) tell(s, q, how, plain, f, u);
