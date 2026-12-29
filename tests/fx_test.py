@@ -26,7 +26,7 @@ r=Y['re'];ok('resynthesis: the note, the next, and a chord',all(abs(at(r,t,n)/at
 ok('a fifth up, and nothing left where it was',at(Y['up'],c,67)>.03 and at(Y['up'],c,60)<.003)
 ok('formants an octave up: the same note, brighter',at(Y['form'],c,60)>.03 and at(Y['form'],c,72)/at(Y['form'],c,60)>1.3*at(r,c,72)/at(r,c,60))
 lv=lambda q:np.sqrt((Y[q][int(c*SR):int((c+.35)*SR)]**2).mean());ok('moved, but no louder',all(.7<lv(q)/lv('re')<1.4 for q in('up','form','re-midi')),str([lv(q)/lv('re') for q in('up','form','re-midi')]))
-h=60+12*np.log2(9);ok('harmonics added',at(Y['harm'],c,h)>1.4*at(r,c,h));ok('an octave under',at(Y['sub'],c,48)>.03 and at(r,c,48)<.004)
+h=60+12*np.log2(9);ok('harmonics added, none cancelled',all(at(Y['harm'],c,60+12*np.log2(k))>1.2*at(r,c,60+12*np.log2(k)) for k in range(2,17)));ok('an octave under',at(Y['sub'],c,48)>.03 and at(r,c,48)<.004)
 ok('partials pulled into E major: C to B',at(Y['key'],c,59)>.03 and at(Y['key'],c,60)<.02);ok('its partials on a note from MIDI',at(Y['re-midi'],c,69)>.03 and at(Y['re-midi'],c,60)<.004)
 ok('a recorded phrase goes on when the player has moved to another note',at(Y['phrase'],gg,60)>.03 and at(Y['phrase'],gg,67)<.01)
 ok('synth, a waveform made from the sound: its note, its chord',at(Y['src'],c,60)>.03 and all(at(Y['src'],ch,n)>.02 for n in(60,64,67)));ok('synth, saw',at(Y['saw'],c,60)>.03 and at(Y['saw'],gg,67)>.03)
@@ -42,6 +42,14 @@ high=np.concatenate([gap,made(84.1,[0,-9,-12,-20]),gap]);z=fx(['synth=1','wave=2
 def heard(y):y.astype('f4').tofile(D+'/h');return np.array([l.split()[:5] for l in subprocess.run(['build/hear',D+'/h','0'],capture_output=True,text=True).stdout.splitlines()],float)
 e=heard(np.concatenate([gap,made(62,[0,-14,5,-12,-16,-8,-20,-22]),gap]))[30:100];ok('a strong third harmonic is not a second note',((e[:,:4]>0).sum(1)==1).mean()>.95,str(((e[:,:4]>0).sum(1)==1).mean()))
 e=heard(.05*np.sin(2*np.pi*50*np.arange(SR)/SR));ok('hum is not a note',(e[20:,:4]>0).sum()==0)
+subprocess.run(['cc','-O2','-o','build/notes','tests/notes.c','src/pn_fx.c','src/pn_split.c','src/pn_resyn.c','src/pn_synth.c','src/pn_grain.c','src/pn_scale.c','src/pn_track.c','src/pn_bank.c','src/pn_voc.c','-lm'],check=True)
+def quick(y):y.astype('f4').tofile(D+'/q');return np.array([l.split() for l in subprocess.run(['build/notes',D+'/q'],capture_output=True,text=True).stdout.splitlines()],float)      # what the synth is told, 750 times a second
+def soon(ch):
+    z=quick(np.concatenate([gap,sum(tone(n,.6) for n in ch),gap]))[150:550];hit=[all(any(abs(69+12*np.log2(q/440)-n)<.4 for q in row if q>0) for n in ch) for row in z]
+    return next((i/.75 for i in range(len(hit)-30) if all(hit[i:i+30])),999)
+T_={str(q):soon(q) for q in([60,64,67],[72,76,79],[79,83,86],[60,67],[72,74])};print('     ms to all of a chord\'s notes:',{k:round(v) for k,v in T_.items()});ok('chords, a bare fifth, and two notes a tone apart: all their notes within 60 ms',max(T_.values())<60,str(T_))
+k=np.arange(SR)/SR;f=130.8*2**(np.clip(k-.2,0,.4)/.4*7/12);ph=2*np.pi*np.cumsum(f)/SR;z=quick(np.concatenate([gap,sum(np.sin(h*ph)*q for h,q in((1,.05),(2,.06),(3,.03),(4,.03),(5,.02),(6,.01)))*np.minimum(1,k/.01),gap]))[190:850]
+ok('a slide of a fifth is one note all the way',((z>0).sum(1)<=1).mean()>.98 and abs(12*np.log2(np.maximum(z[:,0],1)/f[np.minimum(((np.arange(190,850)/750-.2)*SR).astype(int),SR-1)]))[20:].max()<3,str((((z>0).sum(1)<=1).mean(),abs(12*np.log2(np.maximum(z[:,0],1)/f[np.minimum(((np.arange(190,850)/750-.2)*SR).astype(int),SR-1)]))[20:].max())))
 # formants, on vowels that are known
 V={'a':(750,1200),'e':(480,1900),'i':(300,2250),'o':(480,850),'u':(330,800)};er=[[],[]]
 def vowels(b):

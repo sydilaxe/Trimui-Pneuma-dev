@@ -29,6 +29,7 @@ void pn_init(Pn *);
 void pn_panic(Pn *);                       /* silence now: tails, held sound and all */
 void pn_process(Pn *, const PnParams *, const float *in, float *outL, float *outR, float *const *feed /* [PN_FEEDS], or 0 */, int n);
 const PnHeard *pn_heard(const Pn *);
+int pn_pick(const float *hz, float *amp, int n, float *notes, float *amps);      /* the notes behind a set of partials, up to PN_VOICES; amp is used up */
 #define PN_PARTIALS 48
 #define PN_NBANDS 16                   /* half octaves from PN_NLOW */
 #define PN_NLOW 70.f

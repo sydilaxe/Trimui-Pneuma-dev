@@ -34,11 +34,13 @@ static void target(Pr *s, const PrParams *P, const PrFrame *r, const float *e, i
         float q = r->f[i]; if (P->spread != 0 && q > f0) q = f0 * powf(q / f0, bend);
         q *= shift; float g = fabsf(shift - 1) + fabsf(form - 1) < 1e-4f ? 1 : expf(clampf(at(e, q / form) - at(e, r->f[i]), -5, 3)); n = add(p, n, r->f[i], q, r->a[i] * g); was += r->a[i] * r->a[i]; is += r->a[i] * r->a[i] * g * g; }
     { float g = clampf(sqrtf(was / is), .1f, 3); for (int i = 0; i < n; i++) p[i].a *= g; }       /* moved, but no louder */
-    int nv = 0; float loud = 0; for (int i = 0; i < PN_VOICES; i++) if (r->hz[i] > 0) nv++, loud += r->amp[i];
+    const int own = n; int nv = 0; float loud = 0; for (int i = 0; i < PN_VOICES; i++) if (r->hz[i] > 0) nv++, loud += r->amp[i];
     if (nv && (P->harm > 0 || P->sub > 0)) { float lev = r->rms * 1.1f / sqrtf(nv);
         for (int i = 0; i < PN_VOICES; i++) if (r->hz[i] > 0) { float h = r->hz[i], l = lev * r->amp[i];
             /* names (src) well away from the sound's own partials, and from each other: each keeps its oscillator through a slide */
-            if (P->harm > 0) for (int k = 2; k <= 16; k++) n = add(p, n, 1e6f * (1 + i) + 1e4f * k, h * k * shift * (P->spread != 0 ? powf(k, bend - 1) : 1), P->harm * l * .55f * powf(k, -.55f));
+            if (P->harm > 0) for (int k = 2; k <= 16; k++) { float a = P->harm * l * .55f * powf(k, -.55f); int o = -1; for (int j = 0; j < own; j++) if (fabsf(p[j].src / (h * k) - 1) < .02f) o = j;
+                if (o >= 0) p[o].a += a;                                          /* it has one there: made stronger, where a second would beat with it or cancel it */
+                else n = add(p, n, 1e6f * (1 + i) + 1e4f * k, h * k * shift * (P->spread != 0 ? powf(k, bend - 1) : 1), a); }
             if (P->sub > 0) for (int k = 1; k <= 5; k += 2) n = add(p, n, 1e7f * (1 + i) + 1e5f * k, h * .5f * k * shift, P->sub * l * .9f / k); } }
     if (P->pull > 0) for (int i = 0; i < n; i++) { float m = 69 + 12 * log2f(p[i].f / 440); int k = ps_snap(P->scale, P->key, (int)clampf(lrintf(m), 0, 127)); m += (k + P->tune[k % 12] - m) * P->pull; p[i].f = 440 * powf(2, (m - 69) / 12); }
     int up[PR_OSC] = {0}; static _Thread_local char done[2 * PR_OSC]; memset(done, 0, sizeof done);

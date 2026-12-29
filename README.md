@@ -19,7 +19,7 @@ A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back
 - **Grains**: a cloud from the last few seconds.
 - *Notes from*: what it hears, MIDI (say, a DM48X), or a drone, for sounds with no pitch.
 - X records a phrase (up to 20 s), X again plays it round at any speed, X again goes back to live. Hold R1 to freeze.
-- **How soon it sounds**, in tests, without the interface's own time: the sound itself 1 ms, MIDI or a drone 5-7 ms, a single note 9-18 ms (from middle C up; a period or two longer lower down), chords 25-40 ms. *Chords too* off keeps it to single notes.
+- **How soon it sounds**, in tests, without the interface's own time: the sound itself 1 ms, MIDI or a drone 3-7 ms, a single note 9-18 ms (from middle C up; a period or two longer lower down), all of a chord's notes 17 ms (around G5) to 41 (C4) and 70 (C3). A chord's own resynthesis takes 25-45 ms. *Chords too* off keeps it to single notes.
 - Sticks (Brick Pro): left formants / added harmonics, right shape / filter.
 
 ### The mic: taken apart

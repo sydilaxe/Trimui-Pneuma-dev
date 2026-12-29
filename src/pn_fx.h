@@ -2,6 +2,7 @@
 /* pn_fx - the synthesis effect: a sound, and up to four things made of it, mixed. What is heard is made in the audio thread from the sound as it
  * comes in; a second thread listens more closely, a moment behind, and only steers. No allocation, locks or files. */
 #pragma once
+#include "pn_bank.h"
 #include "pn_grain.h"
 #include "pn_resyn.h"
 #include "pn_synth.h"
@@ -14,16 +15,16 @@ enum { FX_RESYN, FX_SYNTH, FX_VOC, FX_OWN, FX_FEEDS };               /* mono fee
 typedef struct {
     float own, resyn, synth, voc;      /* how much of each; the texture's is G.amount */
     PrParams R; PyParams Y; PgParams G;
-    int   from, chords;                /* chords: two notes or more, as the slower listening has them; a note by itself is always the fast one */
+    int   from, chords;                /* chords: two notes or more are heard as such; else one, always */
     float gate; int freeze;
     int   nplay; float play[PY_VOICES], vol[PY_VOICES];        /* the notes, for FX_PLAYED and FX_DRONE */
 } FxParams;
-typedef struct { PrOut r; float table[1025], hz[PN_VOICES], amp[PN_VOICES]; int many; } FxNews;
+typedef struct { PrOut r; float table[1025], hz[PN_VOICES], amp[PN_VOICES]; int two, noise; } FxNews;
 typedef struct {
-    Pr pr; PyWave wave; int twos;                                               /* the listening thread's */
+    Pr pr; PyWave wave; int noise;                                               /* the listening thread's */
     FxNews news[3]; int back, front; atomic_int mid;                  /* handed over without waiting */
-    PrRender rr; Py py; Pv pv; Pg pg; Pt pt; float gain, lv[4];       /* the audio thread's */
-    _Atomic float hist[64], top, hz, bright, loud, last; atomic_int many; atomic_uint at;          /* the fast note, every 256 samples; last: the last there was */
+    PrRender rr; Py py; Pv pv; Pg pg; Pt pt; Pb pb; int seen, twos, chord, unsure; float gain, lv[4];       /* the audio thread's */
+    _Atomic float hist[64], top, hz, bright, loud, last; atomic_int many; _Atomic float note[PN_VOICES], vol[PN_VOICES]; atomic_uint at;          /* the fast note, every 256 samples; last: the last there was */
 } Fx;
 void fx_init(Fx *);
 void fx_quiet(Fx *);                                                  /* the audio thread */

@@ -4,6 +4,7 @@
 #define PI 3.14159265358979f
 #define NB (PN_N/2+1)
 #define MAXPK 80
+#define PNEAR 5.5f
 #ifndef STAND
 #define STAND 4.f
 #endif
@@ -57,27 +58,13 @@ void pn_init(Pn*s){
     for(int i=0;i<2*LB;i++)s->lcos[i]=cosf(PI*i/LB);
     s->fm[0]=500;s->fm[1]=1500;
 }
-/* ---- which notes: peaks, then the best-supported fundamental again and again ---- */
-static void notes(Pn*s,float level){
-    C*a=s->a;
-    for(int i=0;i<PN_WINDOW;i++){a[i].re=s->ring[(s->w+i)&(PN_WINDOW-1)]*s->pwin[i];a[i].im=0;}
-    fft(s,a,PN_WINDOW,0);
-    static const float bin=(float)PN_RATE/PN_WINDOW;
-    float m[520],pf[MAXPK],pa[MAXPK],p0[MAXPK],pr[MAXPK];int np=0;float top=0;
-    for(int k=0;k<520;k++){m[k]=sqrtf(a[k].re*a[k].re+a[k].im*a[k].im);if(k>5&&m[k]>top)top=m[k];}
-    for(int k=0;k<=PN_WINDOW/2;k++){float x=k<520?m[k]:sqrtf(a[k].re*a[k].re+a[k].im*a[k].im);s->pmag[k]=x;s->psm[k]+=(x-s->psm[k])*.6f;}
-    for(int k=6;k<518&&np<MAXPK;k++)if(m[k]>m[k-1]&&m[k]>=m[k+1]&&m[k]>top*.012f){
-        /* stands clear of what is round it: breath makes peaks too, but low ones */
-        float fl=0;for(int j=-9;j<=9;j++)if(j<-3||j>3){int q=k+j;if(q>0&&q<520)fl+=m[q];}
-        if(m[k]<2.0f*fl/12.f)continue;
-        float l=logf(m[k-1]+1e-12f),c=logf(m[k]+1e-12f),r=logf(m[k+1]+1e-12f),d=.5f*(l-r)/(l-2*c+r-1e-12f);
-        pf[np]=(k+d)*bin;pr[np]=m[k]/(s->nfl[k]+1e-9f);pa[np++]=m[k];}
-    memcpy(p0,pa,np*sizeof(float));
-    float nf[PN_VOICES],na[PN_VOICES];int nn=0;float first=0;
-    if(level>.0015f)while(nn<PN_VOICES){
+/* the notes behind a set of partials (pa is used up): the best-supported fundamental, again and again */
+int pn_pick(const float*pf,float*pa,int np,float*nf,float*na){
+    float p0[MAXPK],top=0,first=0;int nn=0;if(np>MAXPK)np=MAXPK;memcpy(p0,pa,np*sizeof(float));for(int i=0;i<np;i++)if(pa[i]>top)top=pa[i];
+    while(nn<PN_VOICES){
         float best=0,bf=0;int bi=-1;
         for(int i=0;i<np;i++){
-            if(pf[i]<72||pf[i]>2200||pa[i]<=top*.01f||pr[i]<5.5f)continue;
+            if(pf[i]<72||pf[i]>2200||pa[i]<=top*.01f)continue;
             float sc=0,wsum=0,got=0;
             for(int h=1;h<=8;h++){float t=pf[i]*h;if(t>5900)break;float w=1.f/(float)h;wsum+=w;
                 float b=0;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f&&pa[j]>b)b=pa[j];
@@ -98,6 +85,24 @@ static void notes(Pn*s,float level){
     for(int i=0;i<nn;i++)for(int j=0;j<nn;j++){float q=nf[i]/nf[j];int h=(int)(q+.5f);if(i==j||h<2||h>8||fabsf(q-h)>h*.012f)continue;int real=1;
         for(int o=1;o<=2&&real;o++){float x[3];for(int z=0;z<3;z++){float t=nf[j]*(h*o+z-1);x[z]=top*.004f;for(int k=0;k<np;k++)if(fabsf(pf[k]-t)<nf[j]*.2f&&p0[k]>x[z])x[z]=p0[k];}real=x[1]>STAND*sqrtf(x[0]*x[2]);}
         if(!real){for(int k=i;k<nn-1;k++)nf[k]=nf[k+1],na[k]=na[k+1];nn--;i--;break;}}
+    return nn;
+}
+/* ---- which notes: peaks, then the best-supported fundamental again and again ---- */
+static void notes(Pn*s,float level){
+    C*a=s->a;
+    for(int i=0;i<PN_WINDOW;i++){a[i].re=s->ring[(s->w+i)&(PN_WINDOW-1)]*s->pwin[i];a[i].im=0;}
+    fft(s,a,PN_WINDOW,0);
+    static const float bin=(float)PN_RATE/PN_WINDOW;
+    float m[520],pf[MAXPK],pa[MAXPK];int np=0;float top=0;
+    for(int k=0;k<520;k++){m[k]=sqrtf(a[k].re*a[k].re+a[k].im*a[k].im);if(k>5&&m[k]>top)top=m[k];}
+    for(int k=0;k<=PN_WINDOW/2;k++){float x=k<520?m[k]:sqrtf(a[k].re*a[k].re+a[k].im*a[k].im);s->pmag[k]=x;s->psm[k]+=(x-s->psm[k])*.6f;}
+    for(int k=6;k<518&&np<MAXPK;k++)if(m[k]>m[k-1]&&m[k]>=m[k+1]&&m[k]>top*.012f){
+        /* stands clear of what is round it: breath makes peaks too, but low ones */
+        float fl=0;for(int j=-9;j<=9;j++)if(j<-3||j>3){int q=k+j;if(q>0&&q<520)fl+=m[q];}
+        if(m[k]<2.0f*fl/12.f)continue;
+        float l=logf(m[k-1]+1e-12f),c=logf(m[k]+1e-12f),r=logf(m[k+1]+1e-12f),d=.5f*(l-r)/(l-2*c+r-1e-12f);
+        pf[np]=(k+d)*bin;pa[np]=m[k];if(m[k]/(s->nfl[k]+1e-9f)>=PNEAR||pf[np]>2200)np++;}
+    float nf[PN_VOICES],na[PN_VOICES];int nn=level>.0015f?pn_pick(pf,pa,np,nf,na):0;
     int used[PN_VOICES]={0};
     for(int v=0;v<PN_VOICES;v++){                         /* a voice keeps its note, bends and all */
         int b=-1;float bd=.075f;
