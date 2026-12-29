@@ -16,6 +16,8 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "appupdate.h"
+#include "update.h"
 #include "brick_input.h"
 #include "gfx.h"
 #include "midi.h"
@@ -296,12 +298,13 @@ static void draw_pages(int mode, int y0, const char *foot)
     if (n > fit) gfx_fill(W - 8, y0 + 30 + 30 * fit * top / n, 4, 30 * fit * fit / n, 0x506065);
     gfx_fill(0, H - 34, W, 34, PAN); txt(16, H - 26, foot, DIM);
     if (pop) { int k = p->row[c]; const char *nm = par[k].name; if (!strncmp(nm, "Mic: ", 5)) nm += 5; draw_pop(k, k == P_MODE ? "What it does" : nm); }
+    upd_draw(INK, DIM, ACC, BG);
 }
 static uint32_t mix(uint32_t h, const void *p, int n) { const uint8_t *b = p; while (n--) h = (h ^ *b++) * 16777619u; return h; }
 static void draw(void)
 {
     static uint32_t was; static int turn, last = -1; int mode = g(P_MODE), y0 = mode ? 156 : 98; const char *foot = note[0] && SDL_GetTicks() - note_t < 4000 ? note : mode == M_FX ? "A/B page  SELECT edit  X phrase  R1 freeze  L1 area  START quiet" : mode == M_MIC ? "A/B page  SELECT edit  hold R1 freeze  L1 area  START quiet" : "A/B page  SELECT edit  Y usual  L1 area  START silence";
-    uint32_t h = 2166136261u; for (int i = 0; i < P_N; i++) { float v = g(i); h = mix(h, &v, 4); } for (int i = 0; i < P_N; i++) { int by = atomic_load(&mv_by[i]); float v = atomic_load(&mv_far[i]); h = mix(h, &by, 4); h = mix(h, &v, 4); } int st[] = {pop, pop_at, page[mode], curs[mode][page[mode]], atomic_load(&phrase_is), is_dm(atomic_load(&from_dev))}; h = mix(h, st, sizeof st); h = mix(h, foot, strlen(foot)); h = mix(h, to_name, strlen(to_name));
+    uint32_t h = 2166136261u; for (int i = 0; i < P_N; i++) { float v = g(i); h = mix(h, &v, 4); } for (int i = 0; i < P_N; i++) { int by = atomic_load(&mv_by[i]); float v = atomic_load(&mv_far[i]); h = mix(h, &by, 4); h = mix(h, &v, 4); } int st[] = {pop, pop_at, page[mode], curs[mode][page[mode]], atomic_load(&phrase_is), is_dm(atomic_load(&from_dev)), upd_box()}; h = mix(h, st, sizeof st); h = mix(h, foot, strlen(foot)); h = mix(h, to_name, strlen(to_name));
     if (all || h != was || mode != last) draw_pages(mode, y0, foot), was = h, turn = 0;
     if (all || !(turn++ & 1) || mode != last) draw_top(mode, y0);
     last = mode;
@@ -365,16 +368,18 @@ int main(int argc, char **argv)
     SDL_ShowCursor(SDL_DISABLE); win = SDL_CreateWindow("Pneuma", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 1024, 768, SDL_WINDOW_SHOWN | (getenv("PN_WINDOWED") ? 0 : SDL_WINDOW_FULLSCREEN)); if (!win) return 1;
     make_screen(1); gfx_target(fb); bi_init("PN"); bi_open_joysticks(); pthread_create(&th, NULL, worker, NULL); pe_init(&mpe); midi_set_raw(raw, NULL); midi_start(getenv("PN_MIDI"), NULL);
     UaConfig ac = {.app = "PN", .process = process, .process_mc = process_mc, .log = perf_log, .settings = "audio.txt", .opened = opened}; ua_start(&ac);
-    int held[BI_COUNT] = {0}; Uint32 rep = 0; const char *script = getenv("PN_KEYS"); int fr = 0, shot = 0;
+    int held[BI_COUNT] = {0}; Uint32 rep = 0; const char *script = getenv("PN_KEYS"); int fr = 0, shot = 0, again = 0;
     for (int go_on = 1; go_on;) { Uint32 t0 = SDL_GetTicks(); SDL_Event e;
         while (SDL_PollEvent(&e)) { if (e.type == SDL_QUIT) go_on = 0; else if (e.type == SDL_AUDIODEVICEADDED || e.type == SDL_AUDIODEVICEREMOVED) ua_event(&e); else if (e.type == SDL_RENDER_TARGETS_RESET) reset = 1; else if (e.type == SDL_RENDER_DEVICE_RESET) reset = 2; else if (e.type == SDL_JOYDEVICEADDED) bi_open_joysticks();
-            BiEvent v[8]; int n = bi_event(&e, v, 8); for (int i = 0; i < n; i++) { if (v[i].type == BI_EV_STICK) { atomic_store(&stick[v[i].stick * 2], v[i].x); atomic_store(&stick[v[i].stick * 2 + 1], v[i].y); continue; } held[v[i].button] = v[i].down; if (v[i].button == BI_R1) atomic_store(&frozen, v[i].down); if (!v[i].down) continue; if (v[i].button == BI_MENU) go_on = 0; else press(v[i].button), rep = t0 + 350; } }
+            BiEvent v[8]; int n = bi_event(&e, v, 8); for (int i = 0; i < n; i++) { if (v[i].type == BI_EV_STICK) { atomic_store(&stick[v[i].stick * 2], v[i].x); atomic_store(&stick[v[i].stick * 2 + 1], v[i].y); continue; } held[v[i].button] = v[i].down; if (v[i].button == BI_R1) atomic_store(&frozen, v[i].down); if (!v[i].down) continue; if (v[i].button == BI_MENU) go_on = 0; else if (!upd_key(v[i].button)) press(v[i].button), rep = t0 + 350; } }
         static const int rk[] = {BI_UP, BI_DOWN, BI_LEFT, BI_RIGHT, BI_L2, BI_R2}; if (t0 > rep) for (int i = 0; i < 6; i++) if (held[rk[i]]) press(rk[i]), rep = t0 + 50;
         { MidiEv junk[64]; while (midi_poll(junk, 64) == 64) ; } look_ports();
         int nt = ua_tick(); for (int b = 1; b <= UA_NOTE_LAST; b <<= 1) if (nt & b) { char x[96]; say(ua_note_text(b, x, sizeof x)); perf_log("AUDIO", "%s", x); }
-        draw(); if (script && *script && ++fr > 20 && fr % 6 == 0) { char c = *script++; if (c == '!') { char p[60]; sprintf(p, "shot%d.ppm", shot++); FILE *f = fopen(p, "wb"); if (!f) continue; fprintf(f, "P6 %d %d 255\n", W, H); for (int i = 0; i < W * H; i++) fputc(fb[i] >> 16, f), fputc(fb[i] >> 8, f), fputc(fb[i], f); fclose(f); } else { const char *ks = "udlrabxyLR[]stmf", *q = strchr(ks, c); if (q) press(q - ks); } }
+        if (upd_tick(SDL_GetTicks(), pop || atomic_load(&phrase_is) == PR_RECORD)) go_on = 0, again = RELAUNCH_STATUS;
+        draw(); if (script && *script && ++fr > 20 && fr % 6 == 0) { char c = *script++; if (c == '!') { char p[60]; sprintf(p, "shot%d.ppm", shot++); FILE *f = fopen(p, "wb"); if (!f) continue; fprintf(f, "P6 %d %d 255\n", W, H); for (int i = 0; i < W * H; i++) fputc(fb[i] >> 16, f), fputc(fb[i] >> 8, f), fputc(fb[i], f); fclose(f); } else { const char *ks = "udlrabxyLR[]stmf", *q = strchr(ks, c); if (q && !upd_key(q - ks)) press(q - ks); } }
         present(); perf_frame((uint64_t)(SDL_GetTicks() - t0) * 1000); perf_tick(); if (dirty && SDL_GetTicks() - dirty_t > 2000) save(); Uint32 d = SDL_GetTicks() - t0; if (d < 20) SDL_Delay(20 - d); }
     if (dirty) save();
+    upd_finish();
     if ((int)g(P_OUT) == S_MPE) { pthread_mutex_lock(&txm); pe_off(&mpe, tx, 0); pthread_mutex_unlock(&txm); }
-    ua_stop(); atomic_store(&run, 0); sem_post(&go); pthread_join(th, NULL); midi_stop(); bi_switch_close(); perf_close(); SDL_Quit(); return 0;
+    ua_stop(); atomic_store(&run, 0); sem_post(&go); pthread_join(th, NULL); midi_stop(); bi_switch_close(); perf_close(); SDL_Quit(); return again;
 }
