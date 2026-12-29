@@ -7,7 +7,7 @@ F := -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Wno-unused-result -Wn
 M := build/mux/Pneuma
 package: build/pneuma
 	mkdir -p $(M)/glyph
-	cp build/pneuma vendor/templates/mustardos/*.sh vendor/tools/sysinfo.sh $(M)/ && cp vendor/templates/mustardos/glyph.svg $(M)/glyph/pneuma.svg
+	cp build/pneuma vendor/templates/mustardos/*.sh vendor/tools/sysinfo.sh $(M)/ && cp glyph/pneuma.svg $(M)/glyph/
 	sed -i 's/^APP=.*/APP=pneuma/; s/^# ICON: .*/# ICON: pneuma/; s/^# GRID: .*/# GRID: Pneuma/' $(M)/launch.sh $(M)/mux_launch.sh
 	chmod +x $(M)/*.sh $(M)/pneuma && cd build/mux && zip -qr -FS ../Pneuma-mustardos.muxapp Pneuma
 build/pneuma: $(SRC) $(wildcard src/*.h src/*.inc)
