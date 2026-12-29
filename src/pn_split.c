@@ -1,0 +1,218 @@
+#include "pn_split.h"
+#include <math.h>
+#include <string.h>
+#define PI 3.14159265358979f
+#define NB (PN_N/2+1)
+#define MAXPK 80
+#define NDL 8
+#define DLEN 8192
+typedef struct { float re, im; } C;
+struct Pn {
+    float ring[PN_WINDOW]; int w, fill;
+    float srcring[PN_N];
+    float ola[3][PN_N];              /* own tone, breath, replacement */
+    float out[2][PN_HOP],fd[PN_FEEDS][PN_HOP];
+    float win[PN_N], pwin[PN_WINDOW];
+    C tw[PN_WINDOW/2]; 
+    float smag[NB], held[NB]; int frozen; float hold_ph[NB];
+    /* notes */
+    float f[PN_VOICES], tf[PN_VOICES], amp[PN_VOICES], tamp[PN_VOICES]; int age[PN_VOICES], miss[PN_VOICES];
+    float ph[PN_VOICES][3], vib, dph[4];
+    float gateg;
+    unsigned rng;int reptail;
+    /* breath hall */
+    float dl[NDL][DLEN]; int dp; float lp[NDL];
+    PnHeard heard; float bright,throat,airy;
+    float nfl[PN_WINDOW/2+1];
+    float pmag[PN_WINDOW/2+1],psm[PN_WINDOW/2+1];
+    C a[PN_WINDOW];
+};
+unsigned pn_size(void){ return sizeof(Pn); }
+static float rnd(Pn*s){ s->rng=s->rng*1664525u+1013904223u; return (float)(s->rng>>8)/8388608.f-1.f; }
+static float clampf(float x,float a,float b){ return x<a?a:x>b?b:x; }
+static void fft(const Pn*s,C*a,int n,int inv){
+    for(int i=1,j=0;i<n;i++){int b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){C t=a[i];a[i]=a[j];a[j]=t;}}
+    for(int len=2;len<=n;len<<=1){int h=len>>1,st=PN_WINDOW/len;
+        for(int i=0;i<n;i+=len)for(int k=0;k<h;k++){C w=s->tw[k*st];if(inv)w.im=-w.im;
+            C u=a[i+k],v=a[i+k+h];C t={v.re*w.re-v.im*w.im,v.re*w.im+v.im*w.re};
+            a[i+k].re=u.re+t.re;a[i+k].im=u.im+t.im;a[i+k+h].re=u.re-t.re;a[i+k+h].im=u.im-t.im;}}
+}
+void pn_panic(Pn*s){
+    memset(s->ola,0,sizeof s->ola);memset(s->out,0,sizeof s->out);memset(s->dl,0,sizeof s->dl);memset(s->lp,0,sizeof s->lp);
+    memset(s->ring,0,sizeof s->ring);memset(s->smag,0,sizeof s->smag);memset(s->held,0,sizeof s->held);
+    memset(s->amp,0,sizeof s->amp);memset(s->tamp,0,sizeof s->tamp);memset(s->srcring,0,sizeof s->srcring);
+    s->frozen=0;s->gateg=0;
+}
+void pn_init(Pn*s){
+    memset(s,0,sizeof *s);s->rng=12345;
+    for(int i=0;i<PN_WINDOW/2;i++){s->tw[i].re=cosf(2*PI*i/PN_WINDOW);s->tw[i].im=-sinf(2*PI*i/PN_WINDOW);}
+    for(int i=0;i<PN_N;i++)s->win[i]=.5f-.5f*cosf(2*PI*i/PN_N);
+    for(int i=0;i<PN_WINDOW;i++)s->pwin[i]=.5f-.5f*cosf(2*PI*i/PN_WINDOW);
+}
+/* ---- which notes: peaks, then the best-supported fundamental again and again ---- */
+static void notes(Pn*s,float level){
+    C*a=s->a;
+    for(int i=0;i<PN_WINDOW;i++){a[i].re=s->ring[(s->w+i)&(PN_WINDOW-1)]*s->pwin[i];a[i].im=0;}
+    fft(s,a,PN_WINDOW,0);
+    static const float bin=(float)PN_RATE/PN_WINDOW;
+    float m[520],pf[MAXPK],pa[MAXPK],pr[MAXPK];int np=0;float top=0;
+    for(int k=0;k<520;k++){m[k]=sqrtf(a[k].re*a[k].re+a[k].im*a[k].im);if(k>5&&m[k]>top)top=m[k];}
+    for(int k=0;k<=PN_WINDOW/2;k++){float x=k<520?m[k]:sqrtf(a[k].re*a[k].re+a[k].im*a[k].im);s->pmag[k]=x;s->psm[k]+=(x-s->psm[k])*.6f;}
+    for(int k=6;k<518&&np<MAXPK;k++)if(m[k]>m[k-1]&&m[k]>=m[k+1]&&m[k]>top*.012f){
+        /* stands clear of what is round it: breath makes peaks too, but low ones */
+        float fl=0;for(int j=-9;j<=9;j++)if(j<-3||j>3){int q=k+j;if(q>0&&q<520)fl+=m[q];}
+        if(m[k]<2.0f*fl/12.f)continue;
+        float l=logf(m[k-1]+1e-12f),c=logf(m[k]+1e-12f),r=logf(m[k+1]+1e-12f),d=.5f*(l-r)/(l-2*c+r-1e-12f);
+        pf[np]=(k+d)*bin;pr[np]=m[k]/(s->nfl[k]+1e-9f);pa[np++]=m[k];}
+    float nf[PN_VOICES],na[PN_VOICES];int nn=0;float first=0;
+    if(level>.0015f)while(nn<PN_VOICES){
+        float best=0,bf=0;int bi=-1;
+        for(int i=0;i<np;i++){
+            if(pf[i]<72||pf[i]>2200||pa[i]<=top*.01f||pr[i]<5.5f)continue;
+            float sc=0,wsum=0,got=0;
+            for(int h=1;h<=8;h++){float t=pf[i]*h;if(t>5900)break;float w=1.f/(float)h;wsum+=w;
+                float b=0;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f&&pa[j]>b)b=pa[j];
+                if(b>0){sc+=w*sqrtf(b);got+=w;}}
+            sc*=.4f+.6f*got/wsum;
+            sc*=sqrtf(sqrtf(pa[i]/top));
+            if(sc>best){best=sc;bf=pf[i];bi=i;}
+        }
+        if(bi<0)break;
+        if(!nn)first=best;else if(best<first*.42f)break;
+        nf[nn]=bf;na[nn++]=pa[bi];
+        float a0=pa[bi];
+        for(int h=1;h<=14;h++){float t=bf*h;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f){
+            float take=h==1?pa[j]:a0*1.5f; pa[j]=pa[j]>take?pa[j]-take:0;}}
+    }
+    int used[PN_VOICES]={0};
+    for(int v=0;v<PN_VOICES;v++){                         /* a voice keeps its note, bends and all */
+        int b=-1;float bd=.075f;
+        if(s->tamp[v]>0||s->age[v])for(int i=0;i<nn;i++)if(!used[i]){float d=fabsf(logf(nf[i]/s->tf[v]));if(d<bd){bd=d;b=i;}}
+        if(b>=0){used[b]=1;s->tf[v]=nf[b];s->age[v]++;s->miss[v]=0;s->tamp[v]=s->age[v]>=2?na[b]:0;}
+        else if(s->age[v]>2&&s->miss[v]<3)s->miss[v]++;
+        else{s->age[v]=0;s->tamp[v]=0;}
+    }
+    for(int i=0;i<nn;i++)if(!used[i])for(int v=0;v<PN_VOICES;v++)if(!s->age[v]&&s->amp[v]<.02f){
+        s->tf[v]=s->f[v]=nf[i];s->age[v]=1;s->miss[v]=0;s->tamp[v]=0;break;}
+    float t=1e-9f;for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>t)t=s->tamp[v];
+    for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0)s->tamp[v]=sqrtf(s->tamp[v]/t);
+}
+static float blep(float p,float d){ if(p<d){p/=d;return p+p-p*p-1;} if(p>1-d){p=(p-1)/d;return p*p+p+p+1;} return 0; }
+static void source(Pn*s,const PnParams*P,float*o){
+    for(int i=0;i<PN_HOP;i++){
+        float y=0;s->vib+=5.1f/PN_RATE;if(s->vib>1)s->vib-=1;
+        float vb=1+.0022f*sinf(2*PI*s->vib);
+        int nv=P->drone>0?3:PN_VOICES;
+        for(int v=0;v<nv;v++){
+            float f,g;
+            if(P->drone>0){static const float r[3]={1,1.5f,2};f=P->drone*r[v];g=v==2?.5f:1;}
+            else{s->f[v]+=(s->tf[v]-s->f[v])*.004f;s->amp[v]+=(s->tamp[v]-s->amp[v])*(s->tamp[v]>s->amp[v]?.004f:.0012f);f=s->f[v];g=s->amp[v];}
+            if(g<1e-4f||f<20)continue;
+            float z=0;static const float det[3]={1,1.0031f,.9966f};
+            int no=P->kind==PN_BOW?3:P->kind==PN_REED?1:2;
+            for(int u=0;u<no;u++){
+                float d=f*vb*det[u]/PN_RATE;if(P->kind==PN_GLASS&&u==1)d=2.756f*f/PN_RATE;
+                float p=s->ph[v][u]+=d;if(p>=1)p=s->ph[v][u]-=1;
+                if(P->kind==PN_BOW)z+=.4f*(2*p-1-blep(p,d));
+                else if(P->kind==PN_REED){float q=p+.72f;if(q>=1)q-=1;z+=.5f*((2*p-1-blep(p,d))-(2*q-1-blep(q,d)));}
+                else z+=u?.35f*sinf(2*PI*p):sinf(2*PI*p)+.3f*sinf(4*PI*p)+.12f*sinf(6*PI*p);
+            }
+            y+=z*g;
+        }
+        o[i]=y+1e-5f*rnd(s);
+    }
+}
+static void envelope(const float*p,float*e,float width){   /* a smooth outline of a spectrum, by power */
+    static _Thread_local float c[NB+1];c[0]=0;for(int k=0;k<NB;k++)c[k+1]=c[k]+p[k]*p[k];
+    for(int k=0;k<NB;k++){int h=(int)(width+k*.06f);int l=k-h<0?0:k-h,r=k+h>=NB?NB-1:k+h;e[k]=sqrtf((c[r+1]-c[l])/(r-l+1)+1e-14f);}
+}
+static void frame(Pn*s,const PnParams*P){
+    float lev=0;for(int i=0;i<PN_HOP;i++){float x=s->ring[(s->w-1-i)&(PN_WINDOW-1)];lev+=x*x;}lev=sqrtf(lev/PN_HOP);
+    float gt=P->gate<=0||lev>P->gate?1:lev<P->gate*.6f?0:s->gateg;s->gateg+=(gt-s->gateg)*(gt>s->gateg?.6f:.15f);
+    notes(s,lev);
+    memmove(s->srcring,s->srcring+PN_HOP,(PN_N-PN_HOP)*sizeof(float));source(s,P,s->srcring+PN_N-PN_HOP);
+    C*a=s->a;static _Thread_local C X[NB],S[NB];static _Thread_local float m[NB],fl[NB],tone[NB],br[NB],e[NB],es[NB],sm[NB];
+    /* input and source in one transform: the real part and the imaginary part */
+    for(int i=0;i<PN_N;i++){a[i].re=s->ring[(s->w+PN_WINDOW-PN_N+i)&(PN_WINDOW-1)]*s->win[i];a[i].im=s->srcring[i]*s->win[i];}
+    fft(s,a,PN_N,0);
+    for(int k=0;k<NB;k++){C p=a[k],q=a[(PN_N-k)&(PN_N-1)];X[k].re=.5f*(p.re+q.re);X[k].im=.5f*(p.im-q.im);S[k].re=.5f*(p.im+q.im);S[k].im=-.5f*(p.re-q.re);
+        m[k]=sqrtf(X[k].re*X[k].re+X[k].im*X[k].im);sm[k]=sqrtf(S[k].re*S[k].re+S[k].im*S[k].im);
+        s->smag[k]+=(m[k]-s->smag[k])*.55f;}
+    /* breath: the level between the partials. Every 4th bin, the lower 30 % of those round it */
+    enum{W=15,PB=PN_WINDOW/2+1};static _Thread_local float pfl[PB+4],pt[PB+2];float last=0;int pk=0;
+    for(int k=0;k<PB+3;k+=4){int kk=k<PB?k:PB-1;float b[2*W+1];int n=0;
+        for(int j=-W;j<=W;j++){int q=kk+j;if(q<1||q>=PB)continue;float x=s->psm[q];int i=n++;while(i>0&&b[i-1]>x){b[i]=b[i-1];i--;}b[i]=x;}
+        float v=b[(int)(n*.3f)]*1.28f;
+        if(!k){last=v;pfl[0]=v;}
+        for(int q=pk+1;q<=kk;q++)pfl[q]=last+(v-last)*(q-pk)/(float)(kk-pk);
+        last=v;pk=kk;}
+    memcpy(s->nfl,pfl,sizeof s->nfl);
+    static _Thread_local float t[NB];
+    for(int k=0;k<PB;k++)pt[k]=clampf((s->psm[k]/(pfl[k]+1e-9f)-1.9f)/1.8f,0,1);
+    for(int k=0;k<NB;k++){int q=2*k;float x=pt[q];if(q>0&&pt[q-1]>x)x=pt[q-1];if(q<PB-1&&pt[q+1]>x)x=pt[q+1];t[k]=x;fl[k]=pfl[q]*.7071f;}
+    for(int k=0;k<NB;k++){float g=t[k];if(k>0&&t[k-1]*.9f>g)g=t[k-1]*.9f;if(k<NB-1&&t[k+1]*.9f>g)g=t[k+1]*.9f;
+        float under=fl[k]/(m[k]+1e-9f);if(under>1)under=1;             /* the breath beneath a partial stays breath */
+        float b=1-g+g*under;br[k]=b;tone[k]=sqrtf(clampf(1-b*b,0,1));}
+    {   float pt0=0,pb=0,num=0,den=0,mx=0,tn=0,td=0;
+        for(int k=3;k<430;k++){float p=m[k]*m[k],b=br[k]*br[k]*p;pb+=b;pt0+=p-b;float hz=k*(float)PN_RATE/PN_N;num+=(p-b)*log2f(hz);den+=p-b;
+            if(hz>350&&hz<3200){float w=(p-b)*hz*hz;tn+=w*log2f(hz);td+=w;}}
+        (void)mx;float f0=0;for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0&&(f0==0||s->tf[v]<f0))f0=s->tf[v];
+        float br0=f0>0&&den>0?clampf((num/den-log2f(f0))/3.f,0,1):s->bright;      /* octaves of overtones above the lowest note */
+        float th=td>0?clampf((tn/td-log2f(400))/2.8f,0,1):s->throat,ai=sqrtf(pb/(pb+pt0+1e-9f));
+        s->bright+=(br0-s->bright)*.35f;s->throat+=(th-s->throat)*.35f;s->airy+=(ai-s->airy)*.35f;
+        PnHeard*h=&s->heard;h->n=0;h->level=s->gateg>.5f?lev:0;h->bright=s->bright;h->throat=s->throat;h->air=s->airy;h->frame++;
+        for(int v=0;v<PN_VOICES;v++){h->hz[v]=s->tamp[v]>0&&h->level>0?s->tf[v]:0;h->amp[v]=s->tamp[v];h->n+=h->hz[v]>0;}
+    }
+    /* tone: own sound, reshaped, against the source wearing its outline */
+    static _Thread_local float tm[NB];for(int k=0;k<NB;k++)tm[k]=m[k]*tone[k];
+    if(P->freeze){if(!s->frozen){memcpy(s->held,tm,sizeof tm);for(int k=0;k<NB;k++)s->hold_ph[k]=atan2f(X[k].im,X[k].re);s->frozen=1;}}else s->frozen=0;
+    const float*use=s->frozen?s->held:tm;
+    envelope(use,e,9);envelope(sm,es,9);
+    float ratio=powf(2.f,P->body*.8f),src=clampf(P->source,0,1);
+    float gt0=cosf(clampf(P->air*2-1,0,1)*PI/2),gb0=sinf(clampf(P->air*2,0,1)*PI/2);
+    float own=cosf(src*PI/2),rep=sinf(src*PI/2),p0=0,p1=0;
+    static _Thread_local C T[NB],B[NB],Q[NB];
+    for(int k=0;k<NB;k++){
+        float q=k/ratio;int i=(int)q;float en=i<NB-1?e[i]+(e[i+1]-e[i])*(q-i):0;
+        float g=clampf(en/(e[k]+1e-7f),0,16);
+        C x;
+        if(s->frozen){s->hold_ph[k]+=2*PI*k*PN_HOP/PN_N+.35f*rnd(s);x.re=use[k]*cosf(s->hold_ph[k]);x.im=use[k]*sinf(s->hold_ph[k]);}
+        else{x.re=X[k].re*tone[k];x.im=X[k].im*tone[k];}
+        float sg=en/(es[k]+1e-4f);if(sg>4)sg=4;sg*=s->frozen||P->drone>0||s->amp[0]+s->amp[1]+s->amp[2]+s->amp[3]>.05f;
+        p0+=use[k]*use[k];
+        T[k].re=own*g*x.re;T[k].im=own*g*x.im;Q[k].re=rep*sg*S[k].re;Q[k].im=rep*sg*S[k].im;
+        {float u=T[k].re+Q[k].re,w=T[k].im+Q[k].im;p1+=u*u+w*w;}
+        B[k].re=X[k].re*br[k];B[k].im=X[k].im*br[k];
+    }
+    float lg=clampf(sqrtf((p0+1e-9f)/(p1+1e-9f)),.25f,4)*gt0;     /* the same loudness whatever the sticks do */
+    float og=(2.f/3.f)/PN_N;
+    for(int k=0;k<NB;k++){T[k].re*=lg*og;T[k].im*=lg*og;Q[k].re*=lg*og;Q[k].im*=lg*og;B[k].re*=gb0*og;B[k].im*=gb0*og;}
+    Q[0].im=Q[NB-1].im=T[0].im=T[NB-1].im=B[0].im=B[NB-1].im=0;
+    for(int k=0;k<NB;k++){a[k].re=T[k].re-B[k].im;a[k].im=T[k].im+B[k].re;if(k&&k<NB-1){C*z=&a[PN_N-k];z->re=T[k].re+B[k].im;z->im=-T[k].im+B[k].re;}}
+    fft(s,a,PN_N,1);
+    for(int i=0;i<PN_N;i++){s->ola[0][i]+=a[i].re*s->win[i];s->ola[1][i]+=a[i].im*s->win[i];}
+    if(rep>1e-4f||s->reptail){s->reptail=rep>1e-4f?4:s->reptail-1;
+        for(int k=0;k<NB;k++){a[k]=Q[k];if(k&&k<NB-1){a[PN_N-k].re=Q[k].re;a[PN_N-k].im=-Q[k].im;}}
+        fft(s,a,PN_N,1);for(int i=0;i<PN_N;i++)s->ola[2][i]+=a[i].re*s->win[i];}
+    static const int len[NDL]={2473,2879,3331,3803,4409,5003,5903,7129};
+    for(int i=0;i<PN_HOP;i++){
+        float g0=s->frozen?1:s->gateg,rp=s->ola[2][i],tn=s->ola[0][i]+rp,b=s->ola[1][i],in=b*P->hall*.9f,sum=0,d[NDL];
+        for(int j=0;j<NDL;j++){d[j]=s->dl[j][(s->dp-len[j])&(DLEN-1)];s->lp[j]+=(d[j]-s->lp[j])*.55f;d[j]=s->lp[j];sum+=d[j];}
+        for(int j=0;j<NDL;j++)s->dl[j][s->dp]=(d[j]-sum*(2.f/NDL))*.965f+(j&1?-in:in);
+        s->dp=(s->dp+1)&(DLEN-1);
+        float wl=(d[0]+d[2]+d[4]+d[6])*.7f,wr=(d[1]+d[3]+d[5]+d[7])*.7f;
+        float dry=(tn+b*(1-.6f*P->hall));
+        float L=(s->frozen?dry:dry*s->gateg)+wl,R=(s->frozen?dry:dry*s->gateg)+wr;
+        s->fd[PN_TONE][i]=(tn-rp)*g0;s->fd[PN_BREATH][i]=b*s->gateg;s->fd[PN_REPL][i]=rp*g0;s->fd[PN_DRY][i]=s->ring[(s->w+PN_WINDOW-PN_N-PN_HOP+PN_HOP+i)&(PN_WINDOW-1)];
+        s->out[0][i]=tanhf(L*.8f)*1.25f;s->out[1][i]=tanhf(R*.8f)*1.25f;
+    }
+    for(int j=0;j<3;j++){memmove(s->ola[j],s->ola[j]+PN_HOP,(PN_N-PN_HOP)*sizeof(float));memset(s->ola[j]+PN_N-PN_HOP,0,PN_HOP*sizeof(float));}
+}
+void pn_process(Pn*s,const PnParams*P,const float*in,float*L,float*R,float*const*feed,int n){
+    for(int i=0;i<n;i++){float x=in[i];if(!(x>-8&&x<8))x=0;
+        L[i]=s->out[0][s->fill];R[i]=s->out[1][s->fill];
+        if(feed)for(int j=0;j<PN_FEEDS;j++)if(feed[j])feed[j][i]=s->fd[j][s->fill];
+        s->ring[s->w]=x;s->w=(s->w+1)&(PN_WINDOW-1);
+        if(++s->fill==PN_HOP){s->fill=0;frame(s,P);}}
+}
+const PnHeard *pn_heard(const Pn*s){return &s->heard;}
