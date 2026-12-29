@@ -1,0 +1,13 @@
+/* for tests: hear in.f32 mode: what the mic analysis hears, a line a frame, with the MIDI it makes (mode: PM_MPE, PM_MONO, PM_CHORD) */
+#include "../src/pn_midi.h"
+#include <stdio.h>
+#include <stdlib.h>
+static void out(void *u, int a, int b, int c) { (void)u; printf(" %02x%02x%02x", a, b, c < 0 ? 0 : c); }
+int main(int c, char **v)
+{
+    if (c < 3) return 2;
+    FILE *f = fopen(v[1], "rb"); if (!f) return 1;
+    Pn *s = malloc(pn_size()); pn_init(s); PmParams mp; Pm m; pm_defaults(&mp, atoi(v[2])); pm_init(&m); PnParams p = {.air = .5f, .gate = .004f}; float in[512], l[512], r[512];
+    while (fread(in, 4, 512, f) == 512) { pn_process(s, &p, in, l, r, 0, 512); const PnHeard *h = pn_heard(s); printf("%.2f %.2f %.2f %.2f %.4f %.3f %.3f %.3f %.0f %.0f |", h->hz[0], h->hz[1], h->hz[2], h->hz[3], h->level, h->air, h->bright, h->throat, h->form[0], h->form[1]); pm_tick(&m, &mp, h, out, 0); puts(""); }
+    fclose(f); free(s); return 0;
+}

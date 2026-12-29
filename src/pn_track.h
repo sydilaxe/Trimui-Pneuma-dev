@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* pn_track - one note's pitch, as soon as it can be known: from the last two and a half periods, looked at every 2.7 ms. Also how loud and bright, now. */
+#pragma once
+typedef struct { float dec[4], lp[2], b[1024]; int k; unsigned w; float hz, cand, env2, hp2, hpz, rms, bright, sure; int seen, miss; } Pt;
+void pt_start(Pt *);
+void pt_track(Pt *, const float *in, int n, float gate);      /* then hz (0: no note), rms, bright (0..1) */

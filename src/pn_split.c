@@ -6,6 +6,8 @@
 #define MAXPK 80
 #define NDL 8
 #define DLEN 8192
+#define LB 426                   /* 5 kHz, in bins of the pitch window: where formants are looked for */
+#define LO 18
 typedef struct { float re, im; } C;
 struct Pn {
     float ring[PN_WINDOW]; int w, fill;
@@ -24,6 +26,7 @@ struct Pn {
     float dl[NDL][DLEN]; int dp; float lp[NDL];
     PnHeard heard; float bright,throat,airy;
     float nfl[PN_WINDOW/2+1];
+    float fm[2],lcos[2*LB];
     float pmag[PN_WINDOW/2+1],psm[PN_WINDOW/2+1];
     C a[PN_WINDOW];
 };
@@ -48,6 +51,8 @@ void pn_init(Pn*s){
     for(int i=0;i<PN_WINDOW/2;i++){s->tw[i].re=cosf(2*PI*i/PN_WINDOW);s->tw[i].im=-sinf(2*PI*i/PN_WINDOW);}
     for(int i=0;i<PN_N;i++)s->win[i]=.5f-.5f*cosf(2*PI*i/PN_N);
     for(int i=0;i<PN_WINDOW;i++)s->pwin[i]=.5f-.5f*cosf(2*PI*i/PN_WINDOW);
+    for(int i=0;i<2*LB;i++)s->lcos[i]=cosf(PI*i/LB);
+    s->fm[0]=500;s->fm[1]=1500;
 }
 /* ---- which notes: peaks, then the best-supported fundamental again and again ---- */
 static void notes(Pn*s,float level){
@@ -78,7 +83,7 @@ static void notes(Pn*s,float level){
             if(sc>best){best=sc;bf=pf[i];bi=i;}
         }
         if(bi<0)break;
-        if(!nn)first=best;else if(best<first*.42f)break;
+        if(!nn)first=best;else if(best<first*.28f)break;
         nf[nn]=bf;na[nn++]=pa[bi];
         float a0=pa[bi];
         for(int h=1;h<=14;h++){float t=bf*h;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f){
@@ -96,6 +101,29 @@ static void notes(Pn*s,float level){
         s->tf[v]=s->f[v]=nf[i];s->age[v]=1;s->miss[v]=0;s->tamp[v]=0;break;}
     float t=1e-9f;for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>t)t=s->tamp[v];
     for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0)s->tamp[v]=sqrtf(s->tamp[v]/t);
+}
+/* ---- formants: the outline over the partials, an all-pole fit to it, and the fit's first two peaks ---- */
+static void formants(Pn*s){
+    float p[LB+1],f0=0;int nv=0;static const float bin=(float)PN_RATE/PN_WINDOW;
+    for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0){nv++;if(!f0||s->tf[v]<f0)f0=s->tf[v];}
+    if(!nv)return;
+    if(nv==1){                                            /* one note: its partials joined up, so that the gaps between them aren't seen */
+        float lk=0,ll=0;int k=0;
+        for(int h=1;k<=LB;h++){float c=h*f0/bin;int a=(int)(c-2),b=(int)(c+3);float x=1e-9f;for(int j=a<1?1:a;j<=b&&j<=PN_WINDOW/2;j++)if(s->pmag[j]>x)x=s->pmag[j];
+            float l=logf(x);if(h==1)ll=l,lk=0;
+            for(;k<=LB&&k<=c;k++)p[k]=expf(2*(ll+(l-ll)*(k-lk)/(c-lk)));
+            lk=c;ll=l;}
+    }else for(int k=0;k<=LB;k++)p[k]=s->psm[k]*s->psm[k];
+    double r[LO+1]={0},a[LO+1]={1},e;
+    for(int k=1;k<LB;k++){float w=p[k]*(1.9409f-1.94f*s->lcos[k]);for(int j=0;j<=LO;j++)r[j]+=w*s->lcos[k*j%(2*LB)];}
+    e=r[0]=r[0]*1.0001+1e-12;
+    for(int i=1;i<=LO;i++){double q=r[i];for(int j=1;j<i;j++)q+=a[j]*r[i-j];q=-q/e;double t[LO+1];for(int j=1;j<i;j++)t[j]=a[j]+q*a[i-j];for(int j=1;j<i;j++)a[j]=t[j];a[i]=q;e*=1-q*q;if(!(e>0))return;}
+    float y0=0,y1=0,pk[6];int n=0;
+    for(int k=10;k<300&&n<6;k++){float re=1,im=0;for(int j=1;j<=LO;j++){re+=a[j]*s->lcos[k*j%(2*LB)];im+=a[j]*s->lcos[(k*j+LB/2)%(2*LB)];}
+        float y=re*re+im*im;if(k>11&&y1<y0&&y1<=y){float d=.5f*(y0-y)/(y0-2*y1+y+1e-20f);pk[n++]=(k-1+d)*bin;}y0=y1;y1=y;}
+    float f1=0,f2=0;for(int i=0;i<n;i++)if(!f1&&pk[i]>200&&pk[i]<1050)f1=pk[i];else if(f1&&!f2&&pk[i]>550)f2=pk[i];
+    if(f1)s->fm[0]+=(f1-s->fm[0])*.4f;
+    if(f2)s->fm[1]+=(f2-s->fm[1])*.4f;
 }
 static float blep(float p,float d){ if(p<d){p/=d;return p+p-p*p-1;} if(p>1-d){p=(p-1)/d;return p*p+p+p+1;} return 0; }
 static void source(Pn*s,const PnParams*P,float*o){
@@ -130,7 +158,7 @@ static void frame(Pn*s,const PnParams*P){
     float lev=0;for(int i=0;i<PN_HOP;i++){float x=s->ring[(s->w-1-i)&(PN_WINDOW-1)];lev+=x*x;}lev=sqrtf(lev/PN_HOP);
     float gt=P->gate<=0||lev>P->gate?1:lev<P->gate*.6f?0:s->gateg;s->gateg+=(gt-s->gateg)*(gt>s->gateg?.6f:.15f);
     notes(s,lev);
-    memmove(s->srcring,s->srcring+PN_HOP,(PN_N-PN_HOP)*sizeof(float));source(s,P,s->srcring+PN_N-PN_HOP);
+    memmove(s->srcring,s->srcring+PN_HOP,(PN_N-PN_HOP)*sizeof(float));if(P->listen)memset(s->srcring+PN_N-PN_HOP,0,PN_HOP*sizeof(float));else source(s,P,s->srcring+PN_N-PN_HOP);
     C*a=s->a;static _Thread_local C X[NB],S[NB];static _Thread_local float m[NB],fl[NB],tone[NB],br[NB],e[NB],es[NB],sm[NB];
     /* input and source in one transform: the real part and the imaginary part */
     for(int i=0;i<PN_N;i++){a[i].re=s->ring[(s->w+PN_WINDOW-PN_N+i)&(PN_WINDOW-1)]*s->win[i];a[i].im=s->srcring[i]*s->win[i];}
@@ -159,10 +187,11 @@ static void frame(Pn*s,const PnParams*P){
         (void)mx;float f0=0;for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0&&(f0==0||s->tf[v]<f0))f0=s->tf[v];
         float br0=f0>0&&den>0?clampf((num/den-log2f(f0))/3.f,0,1):s->bright;      /* octaves of overtones above the lowest note */
         float th=td>0?clampf((tn/td-log2f(400))/2.8f,0,1):s->throat,ai=sqrtf(pb/(pb+pt0+1e-9f));
-        s->bright+=(br0-s->bright)*.35f;s->throat+=(th-s->throat)*.35f;s->airy+=(ai-s->airy)*.35f;
-        PnHeard*h=&s->heard;h->n=0;h->level=s->gateg>.5f?lev:0;h->bright=s->bright;h->throat=s->throat;h->air=s->airy;h->frame++;
+        s->bright+=(br0-s->bright)*.35f;s->throat+=(th-s->throat)*.35f;s->airy+=(ai-s->airy)*.35f;formants(s);
+        PnHeard*h=&s->heard;h->n=0;h->level=s->gateg>.5f?lev:0;h->bright=s->bright;h->throat=s->throat;h->air=s->airy;h->form[0]=s->fm[0];h->form[1]=s->fm[1];h->frame++;
         for(int v=0;v<PN_VOICES;v++){h->hz[v]=s->tamp[v]>0&&h->level>0?s->tf[v]:0;h->amp[v]=s->tamp[v];h->n+=h->hz[v]>0;}
     }
+    if(P->listen){memset(s->out,0,sizeof s->out);memset(s->fd,0,sizeof s->fd);return;}
     /* tone: own sound, reshaped, against the source wearing its outline */
     static _Thread_local float tm[NB];for(int k=0;k<NB;k++)tm[k]=m[k]*tone[k];
     if(P->freeze){if(!s->frozen){memcpy(s->held,tm,sizeof tm);for(int k=0;k<NB;k++)s->hold_ph[k]=atan2f(X[k].im,X[k].re);s->frozen=1;}}else s->frozen=0;
@@ -214,5 +243,22 @@ void pn_process(Pn*s,const PnParams*P,const float*in,float*L,float*R,float*const
         if(feed)for(int j=0;j<PN_FEEDS;j++)if(feed[j])feed[j][i]=s->fd[j][s->fill];
         s->ring[s->w]=x;s->w=(s->w+1)&(PN_WINDOW-1);
         if(++s->fill==PN_HOP){s->fill=0;frame(s,P);}}
+}
+int pn_partials(const Pn*s,float*f,float*a,float*nz,float*rms){
+    float e=0;for(int i=0;i<PN_WINDOW;i++){float x=s->ring[(s->w+i)&(PN_WINDOW-1)];e+=x*x*s->pwin[i];}*rms=sqrtf(e*2/PN_WINDOW);
+    const float*m=s->pmag;static const float bin=(float)PN_RATE/PN_WINDOW;float top=0;int n=0;for(int k=4;k<900;k++)if(m[k]>top)top=m[k];
+    for(int k=4;k<900&&n<PN_PARTIALS;k++)if(m[k]>m[k-1]&&m[k]>=m[k+1]&&m[k]>top*.0015f&&m[k]>3.f*s->nfl[k]){
+        if((k>8&&m[k]<m[k-3]*1.2f)||m[k]<m[k+3]*1.2f)continue;                          /* a side lobe, not a partial */
+        float l=logf(m[k-1]+1e-12f),c=logf(m[k]+1e-12f),r=logf(m[k+1]+1e-12f),d=.5f*(l-r)/(l-2*c+r-1e-12f);f[n]=(k+d)*bin;a[n++]=expf(c-.25f*(l-r)*d)*(4.f/PN_WINDOW);}
+    for(int b=0;b<PN_NBANDS;b++){int k0=(int)(PN_NLOW*powf(2,.5f*b)/bin+.5f),k1=(int)(PN_NLOW*powf(2,.5f*(b+1))/bin+.5f);float p=0;for(int k=k0;k<k1&&k<=PN_WINDOW/2;k++)p+=s->nfl[k]*s->nfl[k];nz[b]=sqrtf(2*p/(.375f*PN_WINDOW))/sqrtf(PN_WINDOW);}
+    return n;
+}
+void pn_harmonics(const Pn*s,float f,float*a,int n){
+    for(int h=0;h<n;h++){float c=f*(h+1)*PN_WINDOW/PN_RATE;int k=(int)(c-1),e=(int)(c+2.5f);float x=0;for(;k<=e&&k<PN_WINDOW/2;k++)if(k>0&&s->psm[k]>x)x=s->psm[k];a[h]=x*(4.f/PN_WINDOW);}
+}
+void pn_bands(const Pn*s,float*o,int n,float lo,float hi){
+    float r=powf(hi/lo,1.f/n),f=lo;
+    for(int i=0;i<n;i++,f*=r){int a=(int)(f*PN_WINDOW/PN_RATE+.5f),b=(int)(f*r*PN_WINDOW/PN_RATE+.5f);if(a<1)a=1;if(b<=a)b=a+1;float x=0;for(int k=a;k<b&&k<=PN_WINDOW/2;k++)if(s->psm[k]>x)x=s->psm[k];
+        float d=1+(20*log10f(x*(4.f/PN_WINDOW)+1e-7f)+6)/72;o[i]=clampf(d,0,1);}
 }
 const PnHeard *pn_heard(const Pn*s){return &s->heard;}
