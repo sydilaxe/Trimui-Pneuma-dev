@@ -18,30 +18,33 @@ static float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : 
 static float rnd(PwSynth *s) { s->rng = s->rng * 1664525u + 1013904223u; return (float)(int32_t)s->rng / 2147483648.f; }
 void pw_init(PwSynth *s) { memset(s, 0, sizeof *s); s->rng = 7; pz_init(&s->z); for (int i = 0; i < 16; i++) s->tone[i] = .5f; for (int i = 0; i < PW_VOICES; i++) s->v[i].hz = 220; }
 void pw_defaults(PwParams *p) { PwParams d = {PW_REED, .5f, .25f, 0, .15f, .25f, 2, 0, 0, .8f}; *p = d; }
-void pw_off(PwSynth *s) { for (int i = 0; i < PW_VOICES; i++) s->v[i].on = 0, s->v[i].env = 0, memset(s->v[i].d1, 0, sizeof s->v[i].d1), memset(s->v[i].d2, 0, sizeof s->v[i].d2); memset(s->fdn, 0, sizeof s->fdn); memset(s->breath, 0, sizeof s->breath); memset(s->src, 0, sizeof s->src); }
+void pw_off(PwSynth *s) { pz_quiet(&s->z); for (int i = 0; i < PW_VOICES; i++) s->v[i].on = 0, s->v[i].env = 0, memset(s->v[i].d1, 0, sizeof s->v[i].d1), memset(s->v[i].d2, 0, sizeof s->v[i].d2); memset(s->fdn, 0, sizeof s->fdn); memset(s->breath, 0, sizeof s->breath); memset(s->src, 0, sizeof s->src); }
 static int boss(const PwSynth *s, const PwParams *P, int c) { int g = pz_master(&s->z, P->mpe, c); return g == c ? -1 : g; }
 static float bend_of(const PwSynth *s, const PwParams *P, int c) { int g = boss(s, P, c); return s->bend[c] * pz_range(&s->z, P->mpe, c, P->bend_range) + (g >= 0 ? s->bend[g] * pz_range(&s->z, P->mpe, g, P->bend_range) : 0); }
+static int slurs(const PwSynth *s, const PwParams *P, int c) { return P->mono && pz_master(&s->z, P->mpe, c) < 0 && !(P->mpe == PZ_EACH && c); }
 void pw_midi(PwSynth *s, const PwParams *P, const uint8_t *m, int n)
 {
-    int hi = m[0] & 0xf0, c = m[0] & 15, zone = pz_master(&s->z, P->mpe, c) >= 0; if (n < 2) return;
+    int hi = m[0] & 0xf0, c = m[0] & 15; if (n < 2) return;
     if (hi == 0x90 && n > 2 && m[2]) {
-        s->vel[c] = m[2] / 127.f; s->key[c][m[1]] = 0; PwVoice *v = 0;
-        if (P->mono && !zone) { v = &s->v[0]; }                                    /* the same air column: only its length changes */
-        else { for (int i = 0; i < PW_VOICES; i++) if (s->v[i].on && s->v[i].note == m[1] && s->v[i].ch == c) v = &s->v[i];
+        if (pz_note(&s->z, c, m[1], 1) > 0 && P->mpe == PZ_EACH) s->bend[0] = 0, s->tone[0] = .5f;       /* what channel 1 said as a hole was its own */
+        s->vel[c] = m[2] / 127.f; s->key[c][m[1]] = 0; PwVoice *v = 0; int slur = slurs(s, P, c);         /* the same air column: only its length changes */
+        if (slur && P->mpe == PZ_EACH) for (int i = 0; i < PW_VOICES; i++) { PwVoice *q = &s->v[i]; if (q->ch != c || (!q->on && q->env < .001f)) continue; if (!v || (q->on && !v->on)) { if (v) v->on = 0; v = q; } else q->on = 0; }     /* channel 1's own: others may be sounding */
+        if (slur && P->mpe != PZ_EACH) v = &s->v[0];
+        if (!v) { for (int i = 0; i < PW_VOICES; i++) if (s->v[i].on && s->v[i].note == m[1] && s->v[i].ch == c) v = &s->v[i];
             if (!v) for (int i = 0; i < PW_VOICES; i++) { PwVoice *q = &s->v[(s->next + i) % PW_VOICES]; if (!q->on && (!v || q->env < v->env)) v = q; }
             if (!v) v = &s->v[s->next];
             s->next = (int)(v - s->v + 1) % PW_VOICES; }
         if (v->env < .001f) { memset(v->d1, 0, sizeof v->d1); memset(v->d2, 0, sizeof v->d2); v->z1 = v->z2 = v->dcx = v->dcy = v->p = 0; v->hz = 440 * powf(2, (m[1] - 69) / 12.f); }
         v->on = 1; v->note = m[1]; v->ch = c;
-    } else if (hi == 0x80 || hi == 0x90) { for (int i = 0; i < PW_VOICES; i++) if (s->v[i].on && s->v[i].note == m[1] && s->v[i].ch == c) s->v[i].on = 0, s->v[i].off_bend = bend_of(s, P, c); }      /* its channel may be bent for another note before this one has died */
+    } else if (hi == 0x80 || hi == 0x90) { pz_note(&s->z, c, m[1], 0); for (int i = 0; i < PW_VOICES; i++) if (s->v[i].on && s->v[i].note == m[1] && s->v[i].ch == c) s->v[i].on = 0, s->v[i].off_bend = bend_of(s, P, c); }      /* its channel may be bent for another note before this one has died */
     else if (hi == 0xd0) { s->src[c] |= 1; s->breath[c] = m[1] / 127.f; }
     else if (hi == 0xa0 && n > 2) s->key[c][m[1]] = m[2] / 127.f;
     else if (hi == 0xe0 && n > 2) s->bend[c] = ((m[1] | m[2] << 7) - 8192) / 8192.f;
     else if (hi == 0xb0 && n > 2 && pz_cc(&s->z, c, m[1], m[2])) return;
+    else if (hi == 0xb0 && n > 2 && pz_breath(P->mpe, m[1])) { s->src[c] |= 1; s->breath[c] = m[2] / 127.f; }     /* breath by any of its names; none seen yet: velocity blows */
     else if (hi == 0xb0 && n > 2) switch (m[1]) {
-        case 2: case 11: s->src[c] |= 1; s->breath[c] = m[2] / 127.f; break;   /* breath by any of its names; none seen yet: velocity blows */
         case 1: s->mod = m[2] / 127.f; break; case 65: s->porta = m[2] >= 64; break; case 74: s->tone[c] = m[2] / 127.f; break;
-        case 120: pw_off(s); break; case 123: for (int i = 0; i < PW_VOICES; i++) s->v[i].on = 0; break; }
+        case 120: pw_off(s); break; case 123: pz_quiet(&s->z); for (int i = 0; i < PW_VOICES; i++) s->v[i].on = 0; break; }
 }
 static float rd(const float *d, int w, float len)      /* third order between samples: bright and in tune at any length */
 {
@@ -61,7 +64,7 @@ void pw_process(PwSynth *s, const PwParams *P, float *L, float *R, int n)
             if (!v->on) b = 0;
             b *= 1 + .10f * vibd * vb; float tone = clampf(P->bright + (s->tone[c] - .5f) + (g >= 0 ? s->tone[g] - .5f : 0), 0, 1);
             float note = v->note + (v->on ? bend_of(s, P, c) : v->off_bend) + .10f * vibd * vb;
-            float hz = clampf(440 * powf(2, (note - 69 - cents(M, note) / 100) / 12), 30, 4000); v->hz += (hz - v->hz) * (1 - expf(-k / (SR * (s->porta ? .06f : P->mono && g < 0 ? .006f : .002f))));
+            float hz = clampf(440 * powf(2, (note - 69 - cents(M, note) / 100) / 12), 30, 4000); v->hz += (hz - v->hz) * (1 - expf(-k / (SR * (s->porta ? .06f : slurs(s, P, c) ? .006f : .002f))));
             float f = v->hz, z = .5f - .42f * tone, per = SR / f;     /* z: the bell's filter, one zero */
             for (int j = 0; j < k; j++) {
                 v->env += (b - v->env) * (b > v->env ? .004f : .0018f); float e = v->env, ns = rnd(s) * P->air, y = 0;
