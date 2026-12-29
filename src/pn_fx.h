@@ -20,10 +20,10 @@ typedef struct {
 } FxParams;
 typedef struct { PrOut r; float table[1025], hz[PN_VOICES], amp[PN_VOICES]; int many; } FxNews;
 typedef struct {
-    Pr pr; PyWave wave;                                               /* the listening thread's */
+    Pr pr; PyWave wave; int twos;                                               /* the listening thread's */
     FxNews news[3]; int back, front; atomic_int mid;                  /* handed over without waiting */
     PrRender rr; Py py; Pv pv; Pg pg; Pt pt; float gain, lv[4];       /* the audio thread's */
-    _Atomic float hist[64], top, hz, bright, loud, last; atomic_uint at;          /* the fast note, every 256 samples; last: the last there was */
+    _Atomic float hist[64], top, hz, bright, loud, last; atomic_int many; atomic_uint at;          /* the fast note, every 256 samples; last: the last there was */
 } Fx;
 void fx_init(Fx *);
 void fx_quiet(Fx *);                                                  /* the audio thread */

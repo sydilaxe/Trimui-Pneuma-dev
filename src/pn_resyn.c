@@ -29,9 +29,11 @@ static void target(Pr *s, const PrParams *P, const PrFrame *r, const float *e, i
     int most = 3 + (int)(P->detail * (PN_PARTIALS - 3) + .5f); float floor_ = 0;
     if (r->n > most) { float t[PN_PARTIALS]; memcpy(t, r->a, r->n * sizeof *t); for (int i = 0; i < most; i++) { int m = i; for (int j = i + 1; j < r->n; j++) if (t[j] > t[m]) m = j; float x = t[i]; t[i] = t[m]; t[m] = x; } floor_ = t[most - 1]; }
     float f0 = r->f0 > 0 ? r->f0 : s->root, bend = powf(2, .5f * P->spread);
+    float was = 1e-12f, is = 1e-12f;
     for (int i = 0; i < r->n; i++) if (r->a[i] >= floor_) {
         float q = r->f[i]; if (P->spread != 0 && q > f0) q = f0 * powf(q / f0, bend);
-        q *= shift; float g = fabsf(shift - 1) + fabsf(form - 1) < 1e-4f ? 1 : expf(clampf(at(e, q / form) - at(e, r->f[i]), -5, 3)); n = add(p, n, r->f[i], q, r->a[i] * g); }
+        q *= shift; float g = fabsf(shift - 1) + fabsf(form - 1) < 1e-4f ? 1 : expf(clampf(at(e, q / form) - at(e, r->f[i]), -5, 3)); n = add(p, n, r->f[i], q, r->a[i] * g); was += r->a[i] * r->a[i]; is += r->a[i] * r->a[i] * g * g; }
+    { float g = clampf(sqrtf(was / is), .1f, 3); for (int i = 0; i < n; i++) p[i].a *= g; }       /* moved, but no louder */
     int nv = 0; float loud = 0; for (int i = 0; i < PN_VOICES; i++) if (r->hz[i] > 0) nv++, loud += r->amp[i];
     if (nv && (P->harm > 0 || P->sub > 0)) { float lev = r->rms * 1.1f / sqrtf(nv);
         for (int i = 0; i < PN_VOICES; i++) if (r->hz[i] > 0) { float h = r->hz[i], l = lev * r->amp[i];

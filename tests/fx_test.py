@@ -25,6 +25,7 @@ ok('the sound itself is untouched and not delayed',abs(Y['own'][4800:]-x[4800:le
 r=Y['re'];ok('resynthesis: the note, the next, and a chord',all(abs(at(r,t,n)/at(x,t,n)-1)<.25 for t,n in((c,60),(c,72),(gg,67),(ch,60),(ch,64),(ch,67))),str([at(r,t,n)/at(x,t,n) for t,n in((c,60),(c,72),(gg,67),(ch,60),(ch,64),(ch,67))]))
 ok('a fifth up, and nothing left where it was',at(Y['up'],c,67)>.03 and at(Y['up'],c,60)<.003)
 ok('formants an octave up: the same note, brighter',at(Y['form'],c,60)>.03 and at(Y['form'],c,72)/at(Y['form'],c,60)>1.3*at(r,c,72)/at(r,c,60))
+lv=lambda q:np.sqrt((Y[q][int(c*SR):int((c+.35)*SR)]**2).mean());ok('moved, but no louder',all(.7<lv(q)/lv('re')<1.4 for q in('up','form','re-midi')),str([lv(q)/lv('re') for q in('up','form','re-midi')]))
 h=60+12*np.log2(9);ok('harmonics added',at(Y['harm'],c,h)>1.4*at(r,c,h));ok('an octave under',at(Y['sub'],c,48)>.03 and at(r,c,48)<.004)
 ok('partials pulled into E major: C to B',at(Y['key'],c,59)>.03 and at(Y['key'],c,60)<.02);ok('its partials on a note from MIDI',at(Y['re-midi'],c,69)>.03 and at(Y['re-midi'],c,60)<.004)
 ok('a recorded phrase goes on when the player has moved to another note',at(Y['phrase'],gg,60)>.03 and at(Y['phrase'],gg,67)<.01)
@@ -34,6 +35,13 @@ ok('vocoder: its note, or MIDI\'s',at(Y['voc'],c,60)>.03 and at(Y['voc-midi'],c,
 L={k:[late(Y[k],0),late(Y[k],1)] for k in('own','re','up','harm','key','re-midi','src','thru','saw','voc','saw-midi','voc-midi')};print('     ms behind the sound:',', '.join('%s %.0f %.0f'%(k,*v) for k,v in L.items()),'| chord: resynthesis %.0f, saw %.0f'%(late(r,2),late(Y['saw'],2)))
 ok('no layer more than 25 ms behind on a note, 10 on MIDI\'s, 3 with no note to find',all(max(v)<25 for v in L.values()) and all(max(L[k])<10 for k in('re-midi','saw-midi','voc-midi')) and max(L['thru'])<3 and max(L['own'])==0,str(L))
 ok('quiet between the notes',all(np.sqrt((Y[k][int(1.03*SR):int(1.08*SR)]**2).mean())<.02 for k in('re','saw','voc')),str([np.sqrt((Y[k][int(1.03*SR):int(1.08*SR)]**2).mean()) for k in('re','saw','voc')]));ok('everything at once: finite, and not wild',np.isfinite(Y['all']).all() and abs(Y['all']).max()<8,str(abs(Y['all']).max()))
+# what real instruments taught: a harmon-muted trumpet's first harmonic is far under its fourth; a reed's third over its first, and that is not another note; mains hum is not sound
+def made(m,db,d=1.):k=np.arange(int(d*SR))/SR;f=440*2**((m-69)/12);return .1*sum(10**(q/20)*np.sin(2*np.pi*f*(i+1)*k+i*i) for i,q in enumerate(db))*np.minimum(1,k/.005)*np.minimum(1,(d-k)/.02)
+mute=np.concatenate([gap,made(77,[-15,-24,-4,0,-26,-22,-22,-34,-29,-43]),gap]);z=fx(['synth=1','wave=2'],mute);ok('a muted trumpet is followed',at(z,.5,77)>.02,str(at(z,.5,77)))
+high=np.concatenate([gap,made(84.1,[0,-9,-12,-20]),gap]);z=fx(['synth=1','wave=2'],high);ok('a high note is not taken an octave low',at(z,.5,84.1)>.02 and at(z,.5,72.1)<.002,str((at(z,.5,84.1),at(z,.5,72.1))))
+def heard(y):y.astype('f4').tofile(D+'/h');return np.array([l.split()[:5] for l in subprocess.run(['build/hear',D+'/h','0'],capture_output=True,text=True).stdout.splitlines()],float)
+e=heard(np.concatenate([gap,made(62,[0,-14,5,-12,-16,-8,-20,-22]),gap]))[30:100];ok('a strong third harmonic is not a second note',((e[:,:4]>0).sum(1)==1).mean()>.95,str(((e[:,:4]>0).sum(1)==1).mean()))
+e=heard(.05*np.sin(2*np.pi*50*np.arange(SR)/SR));ok('hum is not a note',(e[20:,:4]>0).sum()==0)
 # formants, on vowels that are known
 V={'a':(750,1200),'e':(480,1900),'i':(300,2250),'o':(480,850),'u':(330,800)};er=[[],[]]
 def vowels(b):

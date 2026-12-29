@@ -4,6 +4,9 @@
 #define PI 3.14159265358979f
 #define NB (PN_N/2+1)
 #define MAXPK 80
+#ifndef STAND
+#define STAND 4.f
+#endif
 #define NDL 8
 #define DLEN 8192
 #define LB 426                   /* 5 kHz, in bins of the pitch window: where formants are looked for */
@@ -20,7 +23,7 @@ struct Pn {
     /* notes */
     float f[PN_VOICES], tf[PN_VOICES], amp[PN_VOICES], tamp[PN_VOICES]; int age[PN_VOICES], miss[PN_VOICES];
     float ph[PN_VOICES][3], vib, dph[4];
-    float gateg;
+    float gateg,hum,hum2;
     unsigned rng;int reptail;
     /* breath hall */
     float dl[NDL][DLEN]; int dp; float lp[NDL];
@@ -60,7 +63,7 @@ static void notes(Pn*s,float level){
     for(int i=0;i<PN_WINDOW;i++){a[i].re=s->ring[(s->w+i)&(PN_WINDOW-1)]*s->pwin[i];a[i].im=0;}
     fft(s,a,PN_WINDOW,0);
     static const float bin=(float)PN_RATE/PN_WINDOW;
-    float m[520],pf[MAXPK],pa[MAXPK],pr[MAXPK];int np=0;float top=0;
+    float m[520],pf[MAXPK],pa[MAXPK],p0[MAXPK],pr[MAXPK];int np=0;float top=0;
     for(int k=0;k<520;k++){m[k]=sqrtf(a[k].re*a[k].re+a[k].im*a[k].im);if(k>5&&m[k]>top)top=m[k];}
     for(int k=0;k<=PN_WINDOW/2;k++){float x=k<520?m[k]:sqrtf(a[k].re*a[k].re+a[k].im*a[k].im);s->pmag[k]=x;s->psm[k]+=(x-s->psm[k])*.6f;}
     for(int k=6;k<518&&np<MAXPK;k++)if(m[k]>m[k-1]&&m[k]>=m[k+1]&&m[k]>top*.012f){
@@ -69,6 +72,7 @@ static void notes(Pn*s,float level){
         if(m[k]<2.0f*fl/12.f)continue;
         float l=logf(m[k-1]+1e-12f),c=logf(m[k]+1e-12f),r=logf(m[k+1]+1e-12f),d=.5f*(l-r)/(l-2*c+r-1e-12f);
         pf[np]=(k+d)*bin;pr[np]=m[k]/(s->nfl[k]+1e-9f);pa[np++]=m[k];}
+    memcpy(p0,pa,np*sizeof(float));
     float nf[PN_VOICES],na[PN_VOICES];int nn=0;float first=0;
     if(level>.0015f)while(nn<PN_VOICES){
         float best=0,bf=0;int bi=-1;
@@ -89,6 +93,11 @@ static void notes(Pn*s,float level){
         for(int h=1;h<=14;h++){float t=bf*h;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f){
             float take=h==1?pa[j]:a0*1.5f; pa[j]=pa[j]>take?pa[j]-take:0;}}
     }
+    /* a note at a whole multiple of another is most often that one's overtone (a reed's third can be louder than its first): it is
+     * believed only if it and the one an octave over it both stand well above the overtones on either side */
+    for(int i=0;i<nn;i++)for(int j=0;j<nn;j++){float q=nf[i]/nf[j];int h=(int)(q+.5f);if(i==j||h<2||h>8||fabsf(q-h)>h*.012f)continue;int real=1;
+        for(int o=1;o<=2&&real;o++){float x[3];for(int z=0;z<3;z++){float t=nf[j]*(h*o+z-1);x[z]=top*.004f;for(int k=0;k<np;k++)if(fabsf(pf[k]-t)<nf[j]*.2f&&p0[k]>x[z])x[z]=p0[k];}real=x[1]>STAND*sqrtf(x[0]*x[2]);}
+        if(!real){for(int k=i;k<nn-1;k++)nf[k]=nf[k+1],na[k]=na[k+1];nn--;i--;break;}}
     int used[PN_VOICES]={0};
     for(int v=0;v<PN_VOICES;v++){                         /* a voice keeps its note, bends and all */
         int b=-1;float bd=.075f;
@@ -155,7 +164,8 @@ static void envelope(const float*p,float*e,float width){   /* a smooth outline o
     for(int k=0;k<NB;k++){int h=(int)(width+k*.06f);int l=k-h<0?0:k-h,r=k+h>=NB?NB-1:k+h;e[k]=sqrtf((c[r+1]-c[l])/(r-l+1)+1e-14f);}
 }
 static void frame(Pn*s,const PnParams*P){
-    float lev=0;for(int i=0;i<PN_HOP;i++){float x=s->ring[(s->w-1-i)&(PN_WINDOW-1)];lev+=x*x;}lev=sqrtf(lev/PN_HOP);
+    float lev=0;for(int i=PN_HOP-1;i>=0;i--){float x=s->ring[(s->w-1-i)&(PN_WINDOW-1)];s->hum+=(x-s->hum)*.0125f;x-=s->hum;s->hum2+=(x-s->hum2)*.0125f;x-=s->hum2;lev+=x*x;}      /* without what is under 95 Hz: mains, wind, handling */
+    lev=sqrtf(lev/PN_HOP);
     float gt=P->gate<=0||lev>P->gate?1:lev<P->gate*.6f?0:s->gateg;s->gateg+=(gt-s->gateg)*(gt>s->gateg?.6f:.15f);
     notes(s,lev);
     memmove(s->srcring,s->srcring+PN_HOP,(PN_N-PN_HOP)*sizeof(float));if(P->listen)memset(s->srcring+PN_N-PN_HOP,0,PN_HOP*sizeof(float));else source(s,P,s->srcring+PN_N-PN_HOP);

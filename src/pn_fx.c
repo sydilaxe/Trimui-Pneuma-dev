@@ -8,7 +8,8 @@ void fx_listen(Fx *s, const FxParams *P, const Pn *in, unsigned at)
 {
     FxNews *o = &s->news[s->back]; const PnHeard *h = pn_heard(in); unsigned mid = at - PN_WINDOW / 2; float hz = atomic_load(&s->hist[mid / 256 & 63]);       /* the note as it was in the middle of the window */
     PrParams R = P->R; R.freeze = P->freeze; R.nplay = -1; if (P->from) { R.nplay = P->nplay > PR_VOICES ? PR_VOICES : P->nplay; memcpy(R.play, P->play, sizeof R.play); memcpy(R.vol, P->vol, sizeof R.vol); }
-    int many = P->chords && (h->n > 1 || (h->n && hz <= 0)); pr_analyse(&s->pr, &R, in, many ? -1 : hz, atomic_load(&s->hz), &o->r);
+    s->twos = h->n > 1 ? s->twos + 1 : 0; int many = P->chords && h->n && (hz <= 0 || s->twos > 6); atomic_store(&s->many, many);      /* two at once while the fast ear is sure of one: likely a note running into the next, until it has lasted */
+    pr_analyse(&s->pr, &R, in, many ? -1 : hz, atomic_load(&s->hz), &o->r);
     float f0 = hz; o->many = many; if (many) { f0 = 0; for (int v = 0; v < PN_VOICES; v++) if (h->hz[v] > 0 && (!f0 || h->hz[v] < f0)) f0 = h->hz[v]; }
     py_wave(&s->wave, P->freeze ? 0 : in, f0, atomic_load(&s->top), o->table);
     memcpy(o->hz, h->hz, sizeof o->hz); memcpy(o->amp, h->amp, sizeof o->amp);
