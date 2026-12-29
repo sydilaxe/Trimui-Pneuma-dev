@@ -1,4 +1,4 @@
-# Pneuma 0.3
+# Pneuma 0.4
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. **Not yet run on a Brick.**
 
 | What plays (L1) | |
@@ -14,10 +14,15 @@ Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. **Not yet run o
   - Send the ribbon to channel 1 or to all the holes' channels, not both: it would bend twice as far.
 - **MPE out.** *Send MIDI* as MPE: a lower zone, master channel 1, notes on 2-9, bend range 48. From the mic it is what is heard, bends and all. From a controller, a one-channel horn such as the DH-100 becomes MPE: its breath goes out as each note's pressure, its bend scaled (*Bend range* is the horn's). *On one channel* is for synths without MPE. *Send it to* picks a port; left alone it is every port but the one playing.
 - MPE carries volume as pressure. From the mic there are also CCs for the whole zone on channel 1: 11 volume, 2 breath noise, 74 brightness, 71 throat. For one voice or a chord; an octave inside a chord is often missed.
+- **Scales** (when MIDI plays). L2/R2 jump twelve at a time.
+  - *Key* is where both of the next two count from.
+  - *Notes in the key*: all twelve, or one of 26 scales (the modes of major, harmonic minor and melodic minor, and the pentatonics). A note outside it goes to the nearest one inside, the lower of two. What is sent out is changed too.
+  - *Tuning*: how each of the twelve is tuned. Equal, just (5- and 7-limit), harmonics, Pythagorean, meantone, Werckmeister III, Vallotti, rast and bayati. It goes out over MPE; "on one channel" can't carry it.
+  - More tunings: a file `tunings.txt` beside `pneuma.txt`, one a line, as twelve offsets in cents from the key: `My scale: 0 12 4 16 -14 -2 -10 2 14 -16 18 -12`. Read when the app starts; 102 fit.
 - Outputs, on an interface with six or more: 1-2 mix, 3 breath, 4 tone, 5 replacement, 6 the mic, all in time with each other.
 - Sticks (Brick Pro). Mic: left body / tone to breath, right own to replaced. MIDI: left up brightness, right vibrato / growl.
 - Mic to effect takes about 65 ms: hear yourself straight from the interface, and keep *Mic: straight through* at 0.
 - Keep the Brick's speaker away from the mic: use headphones or the interface's outputs.
 
 Install: copy `Pneuma-mustardos.muxapp` to `ARCHIVE` on SD1, then Applications > Archive Manager. Build: `pip install ziglang`, `make package`; `make test` runs the tests.
-GPL-3.0-or-later; brickio and the input code are from the sydilaxe repositories.
+The scale families are Amble Lite's. GPL-3.0-or-later; brickio and the input code are from the sydilaxe repositories.

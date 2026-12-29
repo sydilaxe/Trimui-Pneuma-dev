@@ -1,5 +1,6 @@
 /* MPE both ways, on the real code */
 #include "../src/pn_midi.h"
+#include "../src/pn_scale.h"
 #include "../src/pn_wind.h"
 #include <math.h>
 #include <stdio.h>
@@ -41,8 +42,24 @@ static void dm48x(int t)
     /* and to one channel */
     d3(0xe0, 0, 64); d3(0x81, 64, 0); d3(0x82, 67, 0); d3(0xd0, 100, 0); d3(0x90, 60, 90); d3(0x90, 64, 90); if (!t) { play(1); OK("then to channel 1 alone: slurred at once", has(64) > .01f && has(60) < .003f); } else *lg = 0;
 }
+static void scales(void)
+{
+    int fine = 1; for (int s = 1; s < PS_SCALES; s++) for (int k = 0; k < 12; k++) for (int n = 0; n < 128; n++) { int x = ps_snap(s, k, n); fine &= x >= 0 && x < 128 && abs(x - n) <= (n < 3 || n > 124 ? 4 : 2) && ps_snap(s, k, x) == x; if (n + 12 < 128 && n > 11 && n < 113) fine &= ps_snap(s, k, n + 12) == x + 12; }
+    ok("every note in every scale and key goes to one near by, that stays put", fine);
+    ok("the key moves the scale: F# is in G major, goes to F in C", ps_snap(1, 7, 66) == 66 && ps_snap(1, 0, 66) == 65 && ps_snap(1, 7, 65) == 64 && ps_snap(0, 7, 65) == 65);
+    PsHeld h = {0}; uint8_t a[3] = {0x90, 60, 90}, b[3] = {0x90, 61, 90}, c[3] = {0x80, 61, 0}, d[3] = {0x80, 60, 0}; int r = ps_midi(&h, 1, 0, a, 3) && ps_midi(&h, 1, 0, b, 3) && b[1] == 60 && !ps_midi(&h, 1, 0, c, 3) && ps_midi(&h, 1, 0, d, 3) && d[1] == 60; ok("two notes that became one end with the last", r);
+    uint8_t e[3] = {0x91, 61, 90}, t[3] = {0xa1, 61, 50}, f[3] = {0x81, 61, 0}; ps_midi(&h, 1, 0, e, 3); ps_midi(&h, 0, 5, t, 3); ps_midi(&h, 0, 5, f, 3); ok("the scale changed while a note is held: its end and pressure still find it", e[1] == 60 && t[1] == 60 && f[1] == 60);
+    static int on[16][128]; srand(9); fine = 1; memset(&h, 0, sizeof h); static uint8_t src[16][128]; int sc = 0, ky = 0; for (int i = 0; i < 200000; i++) { if (rand() % 50 == 0) sc = rand() % PS_SCALES, ky = rand() % 12; int ch = rand() & 1, n = 40 + rand() % 30; uint8_t m[3] = {(src[ch][n] ? 0x80 : 0x90) | ch, n, 64}; src[ch][n] ^= 1; if (ps_midi(&h, sc, ky, m, 3)) on[ch][m[1]] = (m[0] & 0xf0) == 0x90; }
+    for (int ch = 0; ch < 2; ch++) for (int n = 0; n < 128; n++) if (src[ch][n]) { uint8_t m[3] = {0x80 | ch, n, 0}; if (ps_midi(&h, sc, ky, m, 3)) on[ch][m[1]] = 0; } for (int ch = 0; ch < 16; ch++) for (int n = 0; n < 128; n++) fine &= !on[ch][n]; ok("200,000 notes through changing scales: nothing left on", fine);
+    int J = pt_find("just, 5-limit"); float q[12]; pt_get(J, 2, q); ok("just thirds and fifths, from the key", J && fabsf(q[6] + .1369f) < 1e-4f && fabsf(q[9] - .0196f) < 1e-4f && q[2] == 0);
+    fresh(PZ_AUTO); P.mono = 0; pt_get(pt_find("bayati (2nd 1/4 flat)"), 2, P.tune); m3(0x90, 62, 100); m3(0x90, 64, 100); play(1); ok("a tuning sounds: a quarter flat, the key where it was", has(63.5f) > .01f && has(64) < .003f && has(62) > .01f);
+    fresh(PZ_AUTO); pe_init(&E); pe_announce(both, 0); pt_get(pt_find("bayati (2nd 1/4 flat)"), 2, E.tune); ein(0x90, 62, 100); ein(0x90, 64, 100); play(1); ok("and goes out over MPE", has(63.5f) > .01f && has(64) < .003f && has(62) > .01f); ein(0xe0, 0, 96); play(1); ok("with bends on top", has(64.5f) > .01f && has(63) > .01f); 
+    FILE *w = fopen("build/tunings.txt", "w"); int was = pt_count(); fprintf(w, "# mine: a remark\nSlen test: 0 0 28 0 49 0 0 -2 0 0 -48 0\r\nshort: 1 2 3\nwild: 0 0 0 0 0 9999 0 0 0 0 0 0\nnan: 0 nan 0 0 0 0 0 0 0 0 0 0\n"); for (int i = 0; i < 200; i++) fprintf(w, "n%d: 0 0 0 0 0 0 0 0 0 0 0 0\n", i); fclose(w);
+    pt_load("build/tunings.txt"); pt_get(pt_find("Slen test"), 0, q); ok("tunings from a file: the good lines, and no more than fit", pt_find("Slen test") == was && !pt_find("short") && !pt_find("wild") && !pt_find("nan") && fabsf(q[4] - .49f) < 1e-5f && pt_count() == PT_MAX && !*pt_name(0) == 0);
+}
 int main(void)
 {
+    scales();
     fresh(PZ_AUTO); m3(0xb0, 101, 0); m3(0xb0, 100, 6); m3(0xb0, 6, 8);                       /* a lower zone of 8, and nothing said of bend */
     m3(0xd1, 100, 0); m3(0x91, 60, 90); m3(0xd2, 100, 0); m3(0x92, 67, 90); m3(0xe2, 0x55, 0x45);      /* +1/9.6 of 48: 5 semitones and a bit */
     int b14 = 0x55 | 0x45 << 7; float s2 = (b14 - 8192) / 8192.f * 48; play(1); ok("two notes, one bent: only that one moves", has(60) > .01f && has(67 + s2) > .01f && has(67) < .003f && has(60 + s2) < .003f);

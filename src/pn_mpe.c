@@ -48,7 +48,7 @@ void pe_off(PnMpe *s, PeSend f, void *u) { pz_quiet(&s->z); for (int i = 0; i < 
 static void tell(PnMpe *s, int i, int how, float plain, PeSend f, void *u)
 {
     int c = s->m[i].ch, k = s->m[i].note, g = pz_master(&s->z, how, c); if (g == c) g = -1;
-    float b = s->bend[c] * pz_range(&s->z, how, c, plain) + (g >= 0 ? s->bend[g] * pz_range(&s->z, how, g, plain) : 0), w = 8192 + b / 48 * 8192; int x = w < 0 ? 0 : w > 16383 ? 16383 : (int)lrintf(w);
+    float b = s->bend[c] * pz_range(&s->z, how, c, plain) + (g >= 0 ? s->bend[g] * pz_range(&s->z, how, g, plain) : 0) + s->tune[k % 12], w = 8192 + b / 48 * 8192; int x = w < 0 ? 0 : w > 16383 ? 16383 : (int)lrintf(w);
     float p = s->key[c][k] > 0 ? s->key[c][k] : s->seen[c] ? s->breath[c] : g >= 0 && s->seen[g] ? s->breath[g] : s->vel[c] / 127.f; int y = (int)lrintf(p * 127);
     float tn = s->tone[c] + (g >= 0 ? s->tone[g] - .5f : 0); int t = (int)lrintf((tn < 0 ? 0 : tn > 1 ? 1 : tn) * 127);
     if (x != s->m[i].bend) { uint8_t m[3] = {0xe1 + i, x & 127, x >> 7}; s->m[i].bend = x; f(u, m, 3); }

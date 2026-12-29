@@ -19,6 +19,7 @@ typedef struct {
     int mpe;          /* PZ_AUTO, PZ_ON, PZ_OFF, PZ_EACH */
     int mono;         /* one note at a time, slurred: for a wind controller. MPE is played in full whatever this says, and so are channels 2-16 with PZ_EACH */
     float level;
+    float tune[12];   /* semitones, for C, C#, ... B */
 } PwParams;
 typedef struct { int on, note, ch, rel; float hz, off_bend, d1[PW_DELAY], d2[PW_DELAY], z1, z2, dcx, dcy, ph, gph, p, last, env; int w; } PwVoice;
 typedef struct {

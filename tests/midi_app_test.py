@@ -35,4 +35,15 @@ os.write(H,bytes([0xe2,0,64,0xe0,0,96]));x=bends(rd(S,.3));ok('DM48X: the ribbon
 p.terminate()
 try:p.wait(4)
 except Exception:p.kill()
+# the scale tools: C# goes to C in C major, E is a just third, over MPE; a tuning from the file is found by its name and kept
+os.makedirs(d+'/dev',exist_ok=True);rd(H,.1);rd(S,.1);open(d+'/tunings.txt','w').write('Mine: 0 0 0 0 48 0 0 0 0 0 0 0\n')
+def app(tuning,keys=''):
+    open(d+'/pneuma.txt','w').write('What plays=0\nSend MIDI=1\nOne note, slurred=0\nNotes in the key=1\nTuning=%s\n'%tuning)
+    return subprocess.Popen([exe],cwd=d,env=dict(os.environ,SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',PN_WINDOWED='1',PN_MIDI=d+'/dev/*',PN_KEYS=keys),stdout=open(d+'/log3','w'),stderr=subprocess.STDOUT)
+def end(p):
+    p.terminate()
+    try:p.wait(4)
+    except Exception:p.kill()
+for name,c in(('just, 5-limit',-13.69),('Mine',48)):
+    p=app(name,'rl');rd(S,2);os.write(H,bytes([0x90,61,90,0x90,64,90]));b=rd(S,.3);x=bends(b);on=[b[i+1] for i in range(len(b)-2) if b[i]&0xf0==0x90];ok(name+': C# to C, E tuned, over MPE',on==[60,64] and len(x)==2 and abs(sorted(x.values(),key=abs)[1]-8192*c/4800)<=1,(str(on)+str(x)));rd(S,2.2);end(p);t=open(d+'/pneuma.txt').read();ok(name+': kept','Tuning=%s\n'%name in t and 'Notes in the key=1\n' in t,t)
 sys.exit(bad)
