@@ -24,6 +24,8 @@ typedef struct {
     int   mute;
     float note;    /* Hz: the note, from who follows the one there is more closely (pn_track); 0: as heard here */
     float marks;   /* how readily the formants move; 0: the usual, 1 */
+    float per, dark, light;        /* a scale for the brightness that stays, in octaves of overtones over the note: how many fewer for each octave the note is higher, and
+                      where dark and bright are for this kind of instrument (at A2). Dark and light both 0: it learns the player's */
 } PnParams;
 /* what the last frame heard (a frame is 512 samples, 10.7 ms). A voice keeps its slot while its note lasts. */
 typedef struct { unsigned frame; int n; float hz[PN_VOICES], amp[PN_VOICES]; float level, bright, throat, air, form[2], sure, hiss; } PnHeard;       /* hiss: PnParams' own; throat: how bright the middle, 350 to 3200 Hz, is; bright: how far the overtones reach, for that note, against what this player's do. form: the first two formants, Hz (jaw and tongue, in a voice); they stay where they were in silence */

@@ -4,7 +4,7 @@
 #include <string.h>
 #define APP_NAME "Pneuma"
 #define APP_BINARY "pneuma"
-#define APP_VERSION "0.13.0"
+#define APP_VERSION "0.14.0"
 #define APP_REPO "sydilaxe/Trimui-Pneuma-dev"
 #define APP_ENV "PN"
 /* the player's own files: never written */
