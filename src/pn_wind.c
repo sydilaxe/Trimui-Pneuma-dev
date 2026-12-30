@@ -42,7 +42,7 @@ void pw_midi(PwSynth *s, const PwParams *P, const uint8_t *m, int n)
             s->next = (int)(v - s->v + 1) % PW_VOICES; }
         if (v->env < .001f) { memset(v->d1, 0, sizeof v->d1); memset(v->d2, 0, sizeof v->d2); v->z1 = v->z2 = v->dcx = v->dcy = v->p = 0; v->hz = 440 * powf(2, (m[1] + P->tune[m[1] % 12] - 69) / 12.f); }
         if (P->model >= PW_MODELS && !v->on && !slur) v->hz = 440 * powf(2, (m[1] + P->tune[m[1] % 12] + bend_of(s, P, c) - 69) / 12.f);
-        v->fresh = !v->on || !slur; v->quick = P->glide <= 0 || (P->onlyslur && !v->on); v->on = 1; v->note = m[1]; v->ch = c;
+        v->fresh = !v->on || !slur; if (P->model < PW_MODELS) s->struck += v->fresh; v->quick = P->glide <= 0 || (P->onlyslur && !v->on); v->on = 1; v->note = m[1]; v->ch = c;
     } else if (hi == 0x80 || hi == 0x90) { pz_note(&s->z, c, m[1], 0); for (int i = 0; i < PW_VOICES; i++) if (s->v[i].on && s->v[i].note == m[1] && s->v[i].ch == c) s->v[i].on = 0, s->v[i].off_bend = bend_of(s, P, c); }      /* its channel may be bent for another note before this one has died */
     else if (hi == 0xd0) { s->src[c] |= 1; s->breath[c] = m[1] / 127.f; }
     else if (hi == 0xa0 && n > 2) s->key[c][m[1]] = m[2] / 127.f;
@@ -76,7 +76,7 @@ void pw_process(PwSynth *s, const PwParams *P, float *L, float *R, int n)
             if (P->hz) note = 69 + 12 * log2f(v->ext / 440) + .10f * vibd * vb;       /* the player's own bends are in it */
             if (b >= s->heard[0]) s->heard[0] = b, s->heard[1] = tone, s->heard[2] = v->hz;
             float hz = clampf(440 * powf(2, (note - 69 - (X ? 0 : cents(M, note) / 100)) / 12), 30, 4000); v->hz += (hz - v->hz) * (1 - expf(-k / (SR * (s->porta ? .06f : P->hz ? .002f : slurs(s, P, c) ? (v->quick ? .006f : P->glide / 3) : .002f))));
-            if (X) { pn[q] = (PxNote){v->on, v->fresh, v->hz, clampf(b, 0, 1.2f), tone}; v->fresh = 0; continue; }
+            if (X) { s->struck += v->fresh != 0; pn[q] = (PxNote){v->on, v->fresh, v->hz, clampf(b, 0, 1.2f), tone}; v->fresh = 0; continue; }
             float f = v->hz, z = .5f - .42f * tone, per = SR / f;     /* z: the bell's filter, one zero */
             for (int j = 0; j < k; j++) {
                 v->env += (b - v->env) * (b > v->env ? .004f : .0018f); float e = v->env, ns = rnd(s) * P->air, y = 0;

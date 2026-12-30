@@ -2,12 +2,13 @@
 /* The complex oscillator, folder, four-pole filter (after the CEM3372) and its kinds are from SP-1 Quartet's west.c (MIT), by the same author. */
 #include "pn_synth.h"
 #include "pn_os.h"
+#include "pn_poles.h"
 #include <math.h>
 #include <string.h>
 #define SR 48000.f
 #define TAU 6.2831853f
 const char *const py_waves[PY_WAVES] = {"made from the sound", "the sound itself", "saw", "square", "moving pulse", "wide saws", "FM", "FM by the sound", "ring by the sound", "noise", "west coast"};
-const char *const py_filters[PF_KINDS] = {"low", "soft low", "band", "wide band", "soft high", "high", "notch", "phase", "your mouth"}, *const py_dirts[PD_KINDS] = {"warm", "fold", "crush"};
+const char *const py_filters[PF_KINDS] = {"CEM low", "soft low", "band", "wide band", "soft high", "high", "notch", "phase", "your mouth"}, *const py_dirts[PD_KINDS] = {"warm", "fold", "crush"};
 static float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static float blep(float p, float d) { if (p < d) { p /= d; return p + p - p * p - 1; } if (p > 1 - d) { p = (p - 1) / d; return p * p + p + p + 1; } return 0; }
 static float saw(float p, float d) { return 2 * p - 1 - blep(p, d); }
@@ -29,17 +30,6 @@ static West west(const Py *s, const PyParams *P, float hz)
 {
     static const float gain[5] = {.75f, .86f, .47f, .71f, 1}; int b = hz < 165 ? 0 : hz < 415 ? 1 : hz < 1100 ? 2 : 3; float at = clampf(P->morph, 0, 1) * 4; int k = at >= 4 ? 3 : (int)at; const float *t[5] = {wsin, wtab[0][b], wtab[1][b], wtab[2][b], s->tab[s->now]};
     return (West){t[k], t[k + 1], gain[k], gain[k + 1], at - k, P->fm * P->fm * 3 / TAU, P->feedback * P->feedback * .55f / TAU, P->ratio > 0 ? P->ratio : 1};
-}
-/* the filter's kinds: what comes in and its four poles, added up; and how much it is turned down with resonance */
-static const struct { float tap[5], comp; } kind[PF_MOUTH] = {{{0, 0, 0, 0, 1}, 0}, {{0, 0, 1, 0, 0}, .15f}, {{0, 0, 4, -8, 4}, .75f}, {{0, 2, -2, 0, 0}, .4f}, {{1, -2, 1, 0, 0}, .8f}, {{1, -4, 6, -4, 1}, .8f}, {{1, -2, 2, 0, 0}, .5f}, {{1, -4, 12, -16, 8}, .5f}};
-static inline float pair(float x) { float q = x * x; if (q > 4.8f) return x > 0 ? .98f : -.98f; return x * (1 + q * (-.284298f + q * (.057817f + q * -.0047515f))); }
-/* four poles, the resonance amplifier taking the difference between what goes in and what comes out: the lows stay as loud as it rises */
-static inline float poles(float *z, float *qq, const float *tap, float G, float res, float in)
-{
-    float x = pair(in * .25f), h = 1 - G, a = G * G, q = *qq, n = res * (15 + q), d = 15 + 6 * q, t, w, y1, y2, y3; a *= a;
-    t = (x - a * x - h * (((G * z[0] + z[1]) * G + z[2]) * G + z[3])) / (d + a * n); x += n * t; q = d * t * (35.f / 23); *qq = q * q; w = x;
-    t = G * (x - z[0]); y1 = t + z[0]; z[0] = y1 + t; t = G * (y1 - z[1]); y2 = t + z[1]; z[1] = y2 + t; t = G * (y2 - z[2]); y3 = t + z[2]; z[2] = y3 + t; t = G * (y3 - z[3]); x = t + z[3]; z[3] = x + t;
-    return 4 * (tap[0] * w + tap[1] * y1 + tap[2] * y2 + tap[3] * y3 + tap[4] * x);
 }
 /* one sample of a waveform; d: how much of a period it moves on, w: where the pulse turns */
 static inline float osc(Py *s, int wave, float *ph, float d, float w, float sh, float x, int j, const West *W, float *st)
