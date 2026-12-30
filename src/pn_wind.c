@@ -5,7 +5,7 @@
 #include <string.h>
 #define SR 48000.f
 #define TAU 6.28318531f
-const char *const pw_names[PW_MODELS] = {"CLARINET", "SAX", "FLUTE", "FREE REED"};
+const char *pw_name(int m) { static const char *const n[PW_MODELS] = {"CLARINET", "SAX", "FLUTE", "FREE REED"}; return m < PW_MODELS ? n[m] : px_names[m - PW_MODELS]; }
 /* how far each model is out of tune by itself, in cents, every 4 semitones from note 36: made by tools/tune.py */
 static const float cal[PW_MODELS][16] = {
 #include "pn_wind_cal.inc"
@@ -16,9 +16,9 @@ float pw_cal_off = 0;
 static float cents(int m, float n) { float x = (n - 36) / 4; x = x < 0 ? 0 : x > 14.999f ? 14.999f : x; int i = (int)x; return cal[m][i] + (cal[m][i + 1] - cal[m][i]) * (x - i); }
 static float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static float rnd(PwSynth *s) { s->rng = s->rng * 1664525u + 1013904223u; return (float)(int32_t)s->rng / 2147483648.f; }
-void pw_init(PwSynth *s) { memset(s, 0, sizeof *s); s->rng = 7; pz_init(&s->z); for (int i = 0; i < 16; i++) s->tone[i] = .5f; for (int i = 0; i < PW_VOICES; i++) s->v[i].hz = 220; }
+void pw_init(PwSynth *s) { memset(s, 0, sizeof *s); s->rng = 7; px_init(&s->px); pz_init(&s->z); for (int i = 0; i < 16; i++) s->tone[i] = .5f; for (int i = 0; i < PW_VOICES; i++) s->v[i].hz = 220; }
 void pw_defaults(PwParams *p) { PwParams d = {PW_REED, .5f, .25f, 0, .15f, .25f, 2, 0, 0, .8f}; *p = d; }
-void pw_off(PwSynth *s) { pz_quiet(&s->z); for (int i = 0; i < PW_VOICES; i++) s->v[i].on = 0, s->v[i].env = 0, memset(s->v[i].d1, 0, sizeof s->v[i].d1), memset(s->v[i].d2, 0, sizeof s->v[i].d2); memset(s->fdn, 0, sizeof s->fdn); memset(s->breath, 0, sizeof s->breath); memset(s->src, 0, sizeof s->src); }
+void pw_off(PwSynth *s) { px_init(&s->px); pz_quiet(&s->z); for (int i = 0; i < PW_VOICES; i++) s->v[i].on = 0, s->v[i].env = 0, memset(s->v[i].d1, 0, sizeof s->v[i].d1), memset(s->v[i].d2, 0, sizeof s->v[i].d2); memset(s->fdn, 0, sizeof s->fdn); memset(s->breath, 0, sizeof s->breath); memset(s->src, 0, sizeof s->src); }
 static int boss(const PwSynth *s, const PwParams *P, int c) { int g = pz_master(&s->z, P->mpe, c); return g == c ? -1 : g; }
 static float bend_of(const PwSynth *s, const PwParams *P, int c) { int g = boss(s, P, c); return s->bend[c] * pz_range(&s->z, P->mpe, c, P->bend_range) + (g >= 0 ? s->bend[g] * pz_range(&s->z, P->mpe, g, P->bend_range) : 0); }
 static int slurs(const PwSynth *s, const PwParams *P, int c) { return P->mono && pz_master(&s->z, P->mpe, c) < 0 && !(P->mpe == PZ_EACH && c); }
@@ -35,7 +35,8 @@ void pw_midi(PwSynth *s, const PwParams *P, const uint8_t *m, int n)
             if (!v) v = &s->v[s->next];
             s->next = (int)(v - s->v + 1) % PW_VOICES; }
         if (v->env < .001f) { memset(v->d1, 0, sizeof v->d1); memset(v->d2, 0, sizeof v->d2); v->z1 = v->z2 = v->dcx = v->dcy = v->p = 0; v->hz = 440 * powf(2, (m[1] + P->tune[m[1] % 12] - 69) / 12.f); }
-        v->quick = P->glide <= 0 || (P->onlyslur && !v->on); v->on = 1; v->note = m[1]; v->ch = c;
+        if (P->model >= PW_MODELS && !v->on && !slur) v->hz = 440 * powf(2, (m[1] + P->tune[m[1] % 12] + bend_of(s, P, c) - 69) / 12.f);
+        v->fresh = !v->on || !slur; v->quick = P->glide <= 0 || (P->onlyslur && !v->on); v->on = 1; v->note = m[1]; v->ch = c;
     } else if (hi == 0x80 || hi == 0x90) { pz_note(&s->z, c, m[1], 0); for (int i = 0; i < PW_VOICES; i++) if (s->v[i].on && s->v[i].note == m[1] && s->v[i].ch == c) s->v[i].on = 0, s->v[i].off_bend = bend_of(s, P, c); }      /* its channel may be bent for another note before this one has died */
     else if (hi == 0xd0) { s->src[c] |= 1; s->breath[c] = m[1] / 127.f; }
     else if (hi == 0xa0 && n > 2) s->key[c][m[1]] = m[2] / 127.f;
@@ -55,16 +56,17 @@ static float rd(const float *d, int w, float len)      /* third order between sa
 static float reed(float pd, float stiff) { return clampf(.7f + stiff * pd, -1, 1); }
 void pw_process(PwSynth *s, const PwParams *P, float *L, float *R, int n)
 {
-    int M = P->model < 0 || P->model >= PW_MODELS ? 0 : P->model; float vibd = clampf(P->vibrato + s->mod, 0, 1);
+    int M = P->model < 0 || P->model >= PW_ALL ? 0 : P->model; const int X = M >= PW_MODELS; float vibd = clampf(P->vibrato + s->mod, 0, 1);
     for (int i = 0; i < n; i += 16) {
-        int k = n - i < 16 ? n - i : 16; float mix[16] = {0}; s->vib += 5.2f * k / SR; if (s->vib > 1) s->vib -= 1; float vb = sinf(TAU * s->vib);
+        int k = n - i < 16 ? n - i : 16; float mix[16] = {0}, xl[16] = {0}, xr[16] = {0}; PxNote pn[PW_VOICES] = {{0}}; s->vib += 5.2f * k / SR; if (s->vib > 1) s->vib -= 1; float vb = sinf(TAU * s->vib);
         for (int q = 0; q < PW_VOICES; q++) {
-            PwVoice *v = &s->v[q]; if (!v->on && v->env < 1e-4f) { v->env = 0; continue; }
+            PwVoice *v = &s->v[q]; if (!v->on && v->env < 1e-4f) { v->env = 0; if (X) pn[q].hz = v->hz; continue; }
             int c = v->ch, g = boss(s, P, c); float b = s->src[c] ? s->breath[c] : g >= 0 && s->src[g] ? s->breath[g] : s->vel[c]; if (s->key[c][v->note] > 0) b = s->key[c][v->note];
             if (!v->on) b = 0;
             b *= 1 + .10f * vibd * vb; float tone = clampf(P->bright + (s->tone[c] - .5f) + (g >= 0 ? s->tone[g] - .5f : 0), 0, 1);
             float note = v->note + P->tune[v->note % 12] + (v->on ? bend_of(s, P, c) : v->off_bend) + .10f * vibd * vb;
-            float hz = clampf(440 * powf(2, (note - 69 - cents(M, note) / 100) / 12), 30, 4000); v->hz += (hz - v->hz) * (1 - expf(-k / (SR * (s->porta ? .06f : slurs(s, P, c) ? (v->quick ? .006f : P->glide / 3) : .002f))));
+            float hz = clampf(440 * powf(2, (note - 69 - (X ? 0 : cents(M, note) / 100)) / 12), 30, 4000); v->hz += (hz - v->hz) * (1 - expf(-k / (SR * (s->porta ? .06f : slurs(s, P, c) ? (v->quick ? .006f : P->glide / 3) : .002f))));
+            if (X) { pn[q] = (PxNote){v->on, v->fresh, v->hz, clampf(b, 0, 1.2f), tone}; v->fresh = 0; continue; }
             float f = v->hz, z = .5f - .42f * tone, per = SR / f;     /* z: the bell's filter, one zero */
             for (int j = 0; j < k; j++) {
                 v->env += (b - v->env) * (b > v->env ? .004f : .0018f); float e = v->env, ns = rnd(s) * P->air, y = 0;
@@ -90,9 +92,10 @@ void pw_process(PwSynth *s, const PwParams *P, float *L, float *R, int n)
                 mix[j] += o * sqrtf(e > 0 ? e : 0);
             }
         }
+        if (X) { PxParams xp = {M - PW_MODELS, clampf(P->color, 0, 1), P->motion, P->tail, clampf(P->growl, 0, 1), P->air, P->rub}; px_process(&s->px, &xp, pn, xl, xr, k); for (int q = 0; q < PW_VOICES; q++) s->v[q].env = s->px.v[q].e; for (int j = 0; j < k; j++) mix[j] = .5f * (xl[j] + xr[j]); }
         static const int len[4] = {1553, 2111, 2789, 3547};
         for (int j = 0; j < k; j++) { float x = mix[j] * .42f * P->level, d[4], sum = 0; for (int q = 0; q < 4; q++) { d[q] = s->fdn[q][(s->fp - len[q]) & 4095]; s->fl[q] += (d[q] - s->fl[q]) * .45f; d[q] = s->fl[q]; sum += d[q]; }
             for (int q = 0; q < 4; q++) s->fdn[q][s->fp] = (d[q] - sum * .5f) * (.72f + .22f * P->space) + x * (q & 1 ? -.5f : .5f);
-            s->fp = (s->fp + 1) & 4095; float l = x + P->space * .7f * (d[0] + d[2]), r = x + P->space * .7f * (d[1] + d[3]); L[i + j] += tanhf(l); R[i + j] += tanhf(r); }
+            s->fp = (s->fp + 1) & 4095; float w = X ? .21f * P->level * (xl[j] - xr[j]) : 0, l = x + w + P->space * .7f * (d[0] + d[2]), r = x - w + P->space * .7f * (d[1] + d[3]); L[i + j] += tanhf(l); R[i + j] += tanhf(r); }
     }
 }

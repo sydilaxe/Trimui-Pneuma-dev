@@ -1,14 +1,28 @@
-# Pneuma 0.8.1
-Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. **Not yet run on a Brick.**
+# Pneuma 0.9
+Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Played on a Brick up to 0.8; **what is new in 0.9, not yet.**
 
 Two areas; L1 goes from one to the other.
 
 | | |
 |---|---|
-| **WIND CONTROLLER** | Clarinet, sax, flute and free reed, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
+| **WIND CONTROLLER** | Clarinet, sax, flute and free reed, and six electronic instruments, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
 | **MIC** | A synthesis effect driven by an acoustic sound (a harmonica, a wind, a voice, a field recording), and MIDI from what it hears |
 
 A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back the usual. **SELECT** opens a setting: finer steps, what it does, and in the synthesis what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave or the envelope follower; *How far*). START silences. **MENU**: a tap leaves, held for half a second it opens the audio settings. Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
+
+### Electronic instruments for a wind controller or a DM48X
+After the four wind instruments, *Instrument* has six electronic ones. Each note answers to its own breath, bend and brightness, and breath changes how it sounds, not only how loud it is. Up to eight notes.
+
+| | Soft breath | Hard breath | Its own settings |
+|---|---|---|---|
+| **LIVE WIRE** | a bad contact, arcing and sputtering | overloaded, howling back at a harmonic | *Feedback*, *Arcing* |
+| **SWARM** | seven oscillators straying around the note | one wide unison | *Scatter*, *Wander* |
+| **MAGNETS** | overtones drift and chatter | they lock to the note | *Magnetism*, *Unrest* |
+| **AURORA** | a glowing cluster | opens slowly into a wide chord of harmonics | *Shimmer*, *Drift* |
+| **PULSAR** | a slow pulse; a fifth beats three against two | twice, four, eight times as fast | *Blur*, *Pulse speed* |
+| **SHORTWAVE** | static, and a station off the dial | tuned in | *Static*, *Mistuning* |
+
+*Tail* is how long notes ring on (20 ms to 8 s). *Notes rub together* stirs in a warm growl between notes that are blown together; one alone never changes. *Dirt*, *Brightness*, *Breath noise*, *Vibrato* and *Space* work on all of them. Left stick across (Brick Pro): the first of its own settings.
 
 ### The mic: synthesis
 *MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of sixteen starting points, from *fold by breath* to *crushed bass*.
