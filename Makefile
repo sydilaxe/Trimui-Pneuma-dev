@@ -1,13 +1,13 @@
 # make package -> build/Pneuma-mustardos.muxapp (Brick, Brick Hammer, Brick Pro).   pip install ziglang
 ZIG ?= python3 -m ziglang
 T := -target aarch64-linux-gnu.2.28
-B := $(addprefix vendor/brickio/,usbaudio.c aring.c duplex.c tune.c kdrv.c midi.c perflog.c gfx.c appupdate.c https.c)
+B := $(addprefix vendor/brickio/,usbaudio.c aring.c duplex.c tune.c kdrv.c midi.c perflog.c uapanel.c gfx.c appupdate.c https.c)
 SRC := src/main.c src/pn_split.c src/pn_midi.c src/pn_wind.c src/pn_mpe.c src/pn_scale.c src/pn_grain.c src/pn_resyn.c src/pn_synth.c src/pn_track.c src/pn_bank.c src/pn_voc.c src/pn_fx.c vendor/brick_input.c src/update.c $(B)
 F := -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Wno-unused-result -Wno-missing-field-initializers -Wno-unused-parameter -Isrc -Ivendor -Ivendor/brickio -Ivendor/third_party/SDL2-2.30.9-headers -Ithird_party/mbedtls/include
 M := build/mux/Pneuma
 package: build/pneuma
 	mkdir -p $(M)/glyph
-	cp build/pneuma vendor/templates/mustardos/*.sh vendor/tools/sysinfo.sh vendor/cacert.pem LICENSE $(M)/ && cp third_party/mbedtls/LICENSE $(M)/LICENSE-mbedtls.txt && cp glyph/pneuma.svg $(M)/glyph/
+	cp build/pneuma vendor/templates/mustardos/*.sh vendor/tools/sysinfo.sh vendor/cacert.pem vendor/kmod/snd-usb-audio-bk.ko LICENSE $(M)/ && cp third_party/mbedtls/LICENSE $(M)/LICENSE-mbedtls.txt && cp glyph/pneuma.svg $(M)/glyph/
 	sed -i 's/^APP=.*/APP=pneuma/; s/^# ICON: .*/# ICON: pneuma/; s/^# GRID: .*/# GRID: Pneuma/' $(M)/launch.sh $(M)/mux_launch.sh
 	chmod +x $(M)/*.sh $(M)/pneuma && cd build/mux && zip -qr -FS ../Pneuma-mustardos.muxapp Pneuma
 include vendor/brickio/tools/mbedtls.mk

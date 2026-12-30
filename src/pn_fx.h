@@ -24,6 +24,7 @@ typedef struct {
     int   harmony, keep;               /* keep: the synth's waveform stays as it is */
     float arp; int order;              /* notes a second, one at a time; 0: together */
     float wave;                        /* the slow wave, Hz */
+    float sens, up, down;              /* the envelope follower: 0..1; its slew each way, 0..1 (py_rise; fx_slow) */
     int   nplay; float play[PY_VOICES], vol[PY_VOICES];        /* the notes, for FX_PLAYED and FX_DRONE */
 } FxParams;
 typedef struct { PrOut r; float table[1025], hz[PN_VOICES], amp[PN_VOICES], form[2]; int two, noise; } FxNews;
@@ -31,8 +32,9 @@ typedef struct {
     Pr pr; PyWave wave; int noise;                                               /* the listening thread's */
     FxNews news[3]; int back, front; atomic_int mid;                  /* handed over without waiting */
     PrRender rr; Py py; Pv pv; Pg pg; Pt pt; Pb pb; int seen, twos, chord, unsure, alone; float gain, lv[4], mouth[2], beat, env, ea, eb, em, ed; int step, near[PY_VOICES]; unsigned rng;       /* the audio thread's */
-    _Atomic float hist[64], top, hz, bright, loud, last, hollow, rough, slow; atomic_int many; _Atomic float note[PN_VOICES], vol[PN_VOICES]; atomic_uint at;          /* the fast note, every 256 samples; last: the last there was */
+    float peak; _Atomic float hist[64], follow, top, hz, bright, loud, last, hollow, rough, slow; atomic_int many; _Atomic float note[PN_VOICES], vol[PN_VOICES]; atomic_uint at;          /* the fast note, every 256 samples; last: the last there was */
 } Fx;
+float fx_slow(float);                  /* 0..1 to seconds: at once, or 5 ms to 5 s */
 void fx_init(Fx *);
 void fx_quiet(Fx *);                                                  /* the audio thread */
 void fx_listen(Fx *, const FxParams *, const Pn *, unsigned at);      /* after each frame of pn_process; at: samples taken in until then, as counted by fx_play */

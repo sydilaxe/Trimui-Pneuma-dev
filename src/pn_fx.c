@@ -4,6 +4,15 @@
 #include "pn_scale.h"
 #include <string.h>
 const char *const fx_harmonies[FH_KINDS] = {"none", "a third over", "a fifth over", "third and fifth", "a sixth under", "an octave under"}, *const fx_arps[FA_KINDS] = {"up", "down", "up and down", "any"};
+float fx_slow(float x) { return x <= 0 ? 0 : .005f * powf(1000, x); }
+/* the envelope follower: the loudness of what comes in, in dB from 0 to 1, moving no faster than its slew (the time it takes from one end to the other) */
+static float follow(Fx *s, const FxParams *P, const float *x, int k)
+{
+    for (int j = 0; j < k; j++) { float a = fabsf(x[j]); s->peak += (a - s->peak) * (a > s->peak ? .04f : .0007f); }
+    float to = (20 * log10f(s->peak + 1e-6f) + 24 + 48 * P->sens) / 42, y = atomic_load(&s->follow), d, t; to = to < 0 ? 0 : to > 1 ? 1 : to;
+    d = to - y; t = d > 0 ? py_rise(P->up) : fx_slow(P->down); if (t > 0) { float m = k / (48000 * t); d = d > m ? m : d < -m ? -m : d; }
+    atomic_store(&s->follow, y += d); return y;
+}
 void fx_init(Fx *s) { memset(s, 0, sizeof *s); pr_init(&s->pr); prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_init(&s->pg); pt_start(&s->pt); pb_init(&s->pb); s->back = 0; atomic_store(&s->mid, 1); s->front = 2; atomic_store(&s->top, 440); atomic_store(&s->last, 220); s->mouth[0] = 500; s->mouth[1] = 1500; s->rng = 77; atomic_store(&s->hollow, .5f); }
 void fx_quiet(Fx *s) { prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_clear(&s->pg); s->gain = 0; }
 void fx_listen(Fx *s, const FxParams *P, const Pn *in, unsigned at)
@@ -72,7 +81,7 @@ void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, floa
         const FxNews *w = &s->news[s->front]; pt_track(&s->pt, x, k, P->deaf ? 9 : P->gate); if (P->chords && !P->deaf) pb_process(&s->pb, x, k, s->pt.rms, P->gate); listen(s, P); unsigned at = atomic_load(&s->at) + k; atomic_store(&s->hist[at / 256 & 63], s->pt.out); atomic_store(&s->at, at);
         float hz = s->pt.out, one = 1, rms = s->pt.rms, to = rms > P->gate ? 1 : rms < .6f * P->gate ? 0 : s->gain > .5f; for (int j = 0; j < k; j++) { s->gain += (to - s->gain) * (to > s->gain ? .02f : .0015f); g[j] = s->gain; }
         const float *nh = &hz, *nv = &one; int nn = 1; if (P->from) nh = P->play, nv = P->vol, nn = P->nplay; else if (s->chord) nh = s->pb.hz, nv = s->pb.amp, nn = PN_VOICES;
-        nn = score(s, P, &nh, &nv, nn, k); PyParams Y = P->Y; for (int q = 0; q < 2; q++) s->mouth[q] += (w->form[q] > 0 ? w->form[q] - s->mouth[q] : 0) * .06f, Y.mouth[q] = s->mouth[q] * powf(2, P->R.formant / 12);
+        nn = score(s, P, &nh, &nv, nn, k); PyParams Y = P->Y; Y.follow = follow(s, P, x, k); for (int q = 0; q < 2; q++) s->mouth[q] += (w->form[q] > 0 ? w->form[q] - s->mouth[q] : 0) * .06f, Y.mouth[q] = s->mouth[q] * powf(2, P->R.formant / 12);
         float top = 60; for (int v = 0; v < nn; v++) if (nh[v] * powf(2, P->Y.octave) > top) top = nh[v] * powf(2, P->Y.octave); atomic_store(&s->top, top); atomic_store(&s->hz, hz); atomic_store(&s->bright, s->pt.bright); atomic_store(&s->loud, rms); { float t = atomic_load(&s->slow) + P->wave * k / 48000; atomic_store(&s->slow, t - floorf(t)); }
         float smooth = s->pt.out > 0 ? s->pt.out * .22f : 60; smooth = (smooth < 22 ? 22 : smooth > 70 ? 70 : smooth) * 6.2832f / 48000;        /* slower for a low note, whose own waves would pass for a flutter */
         for (int j = 0; j < k; j++) { s->env += (fabsf(x[j]) - s->env) * smooth; s->ea += (s->env - s->ea) * smooth; s->eb += (s->ea - s->eb) * .0025f; float u = s->ea - s->eb; s->ed += (u * u - s->ed) * .0006f; s->em += (s->eb - s->em) * .0006f; }       /* rough: how much the loudness flutters, 20 to 70 times a second */

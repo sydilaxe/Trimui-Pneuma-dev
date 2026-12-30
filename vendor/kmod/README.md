@@ -1,0 +1,1 @@
+`snd-usb-audio-bk.ko`: Linux 5.15's USB audio driver built for the Brick's kernel, as it comes from Brickio 0.13.0. GPL-2.0, a program apart from Pneuma. Its source and how it is built: [Brickio, kmod/snd-usb-audio-bk](https://github.com/sydilaxe/Brickio-dev/tree/main/kmod/snd-usb-audio-bk).

@@ -21,3 +21,20 @@ try: p.wait(8)
 except subprocess.TimeoutExpired: p.terminate(); p.wait(5)
 print('app exit', p.returncode, '| settings kept:', os.path.exists('pneuma.txt'))
 print([l for l in open('log', errors='replace').read().splitlines() if 'rror' in l or 'ail' in l][:4])
+# MENU: a tap leaves, held it opens the audio settings (and the buttons are theirs). Settings from 0.6 are found under their new names
+def run(keys, wait=9):
+    open('pneuma.txt', 'w').write('What plays=2\nEngine=4\nFilter at each note=0.5\nFilter at each note moved by=1 0.3\nand its fall=0.6\n')
+    for i in range(4):
+        if os.path.exists('shot%d.ppm' % i): os.remove('shot%d.ppm' % i)
+    p = subprocess.Popen([exe], env=dict(env, PN_KEYS=keys, SDL_RENDER_DRIVER='software'), stdout=open('log', 'w'), stderr=subprocess.STDOUT)
+    try: return p.wait(wait)
+    except subprocess.TimeoutExpired: p.terminate(); p.wait(5); return None
+fails = 0
+def ok(w, k, x=''):
+    global fails; print('ok  ' if k else 'FAIL', w, '' if k else x); fails += not k
+middle = lambda i: np.frombuffer(open('shot%d.ppm' % i, 'rb').read()[-640 * 480 * 3:], 'u1').reshape(480, 640, 3)[130:340, 45:595]
+ok('a tap on MENU leaves', run('...mn...') == 0)
+ok('held, it stays, and a tap leaves after that too', run('..!..m........n..!..aaab..!..mn', 12) == 0 and os.path.exists('shot2.ppm')); a, b, c = middle(0), middle(1), middle(2)
+ok('and the audio settings are open, then closed by B', (a != b).mean() > .2 and (a != c).mean() < .02, str(((a != b).mean(), (a != c).mean())))
+run('..ddddr..mn'); s = open('pneuma.txt').read(); ok('0.6\'s filter settings are kept', all(q in s for q in ('Envelope opens filter=0.5\n', 'Envelope opens filter moved by=1 0.3\n', 'Envelope decay=0.6\n', 'Original sound=0.52')), s[-600:])
+sys.exit(fails)

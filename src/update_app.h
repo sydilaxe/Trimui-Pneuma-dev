@@ -4,14 +4,14 @@
 #include <string.h>
 #define APP_NAME "Pneuma"
 #define APP_BINARY "pneuma"
-#define APP_VERSION "0.6.1"
+#define APP_VERSION "0.7"
 #define APP_REPO "sydilaxe/Trimui-Pneuma-dev"
 #define APP_ENV "PN"
 /* the player's own files: never written */
 static int mine(const char *rel, int exists)
 {
     (void)exists;
-    static const char *const f[] = {"pneuma.txt", "pneuma.new", "tunings.txt", "audio.txt", "log.txt", "sysinfo.txt", "no_keep_awake"};
+    static const char *const f[] = {"pneuma.txt", "pneuma.new", "tunings.txt", "audio.txt", "log.txt", "sysinfo.txt", "driver.run", "driver-off.txt", "pipewire-off.txt", "no_keep_awake"};
     for (unsigned i = 0; i < sizeof f / sizeof *f; i++) if (!strcmp(rel, f[i])) return 1;
     return 0;
 }

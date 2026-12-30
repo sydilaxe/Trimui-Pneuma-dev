@@ -27,10 +27,12 @@ typedef struct {
     float morph, fm, ratio, feedback;  /* morph 0..1; ratio of the modulator to the note */
     float fold, symmetry;              /* 0..1: any waveform through a folder, sin(k x + s) */
     float gate;                        /* 0..1: quieter is duller too, as in a low-pass gate */
-    float env, decay;                  /* the filter at the start of each note, -1..1; 0..1: 10 ms to 3 s */
+    float env, attack2, decay, sustain, release2; int slurred;       /* the filter's envelope: how far, -1..1; its times (py_rise, py_fall); 0..1; 1: a slurred note starts it too */
+    float open, follow;                /* the envelope follower opens the filter, -1..1; where it is, 0..1 */
 } PyParams;
-typedef struct { struct { float f, to, a, ph[5], ph2[5], lfo, z[4], q, fe; struct { float pm, m1, m2; } w[2]; int slot; } v[PY_VOICES]; int of[PY_VOICES], next; float lev, br, kept[PY_VOICES]; int every[PY_VOICES]; float tap[5], comp; unsigned rng; float tab[2][1025]; int now, fade; } Py;
+typedef struct { struct { float f, to, a, ph[5], ph2[5], lfo, z[4], q, fe, of; int stage; struct { float pm, m1, m2; } w[2]; int slot; } v[PY_VOICES]; int of[PY_VOICES], next, loud; float fo, lev, br, kept[PY_VOICES]; int every[PY_VOICES]; float tap[5], comp; unsigned rng; float tab[2][1025]; int now, fade; } Py;
 typedef struct { float harm[PY_HARM]; } PyWave;
+float py_rise(float), py_fall(float);      /* 0..1 to seconds: at once, or 1 ms to 2 s; 10 ms to 3 s */
 void py_init(Py *);
 void py_wave(PyWave *, const Pn *, float hz, float top, float *table /* [1025] */, int keep);       /* by the thread that listens: the waveform of what is heard now. top: the highest note to play it at; keep: the one it has is kept, whatever is heard */
 void py_newtable(Py *, const float *table);

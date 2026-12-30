@@ -57,6 +57,8 @@ static inline float osc(Py *s, int wave, float *ph, float d, float w, float sh, 
     default: s->rng = s->rng * 1664525u + 1013904223u; y = 1.2f * (int)s->rng / 2147483648.f; }
     return y;
 }
+float py_rise(float x) { return x <= 0 ? 0 : .001f * powf(2000, x); }
+float py_fall(float x) { return .01f * powf(300, x); }
 static float pulse(int wave, float sh, float lfo) { return wave == PY_PULSE ? .5f + .42f * sh * sinf(TAU * lfo) : wave == PY_SQUARE ? .5f - .42f * sh : .5f; }
 void py_init(Py *s) { memset(s, 0, sizeof *s); s->tap[4] = 1; tables(); s->rng = 31; for (int v = 0; v < PY_VOICES; v++) for (int i = 0; i < 5; i++) s->v[v].ph2[i] = .11f * i + .4f, s->v[v].ph[i] = .17f * i + .07f * v; for (int i = 0; i < PY_VOICES; i++) s->of[i] = -1; }
 void py_wave(PyWave *s, const Pn *in, float hz, float top, float *t, int keep)
@@ -73,7 +75,7 @@ static int start(Py *s, int slot, float hz, int voices)
 {
     int b = -1; for (int i = 0; i < voices; i++) { int v = (s->next + i) % voices; if (s->v[v].slot < 0 && (b < 0 || s->v[v].a < s->v[b].a)) b = v; } if (b < 0) b = s->next % voices;       /* a silent one, or the quietest that is ringing out */
     if (s->v[b].slot >= 0) s->of[s->v[b].slot] = -1;
-    s->next = b + 1; s->of[slot] = b; s->v[b].slot = slot; s->v[b].to = hz; if (s->v[b].a < 1e-3f) memset(s->v[b].z, 0, sizeof s->v[b].z); s->v[b].f = hz; s->v[b].fe = 1; return b;
+    s->next = b + 1; s->of[slot] = b; s->v[b].slot = slot; s->v[b].to = hz; if (s->v[b].a < 1e-3f) memset(s->v[b].z, 0, sizeof s->v[b].z); s->v[b].f = hz; s->v[b].of = hz; s->v[b].stage = 1; if (s->v[b].a < 1e-3f) s->v[b].fe = 0; return b;
 }
 /* fewer steps and fewer samples: each voice keeps its last one */
 static float crush(Py *s, int v, float y, float amt) { if (--s->every[v] <= 0) { s->every[v] = 1 + (int)(amt * amt * 23); float q = powf(2, 9 - 7 * amt); s->kept[v] = rintf(y * q) / q; } return s->kept[v]; }
@@ -85,18 +87,20 @@ void py_process(Py *s, const PyParams *P, const float *hz, const float *vol, int
     for (int i = 0; i < PY_VOICES; i++) {
         float f = i < notes ? hz[i] : 0; int v = s->of[i]; if (v >= voices) s->v[v].slot = -1, s->of[i] = v = -1;
         if (f < 20) { if (v >= 0) s->v[v].slot = -1, s->of[i] = -1; continue; }
-        if (v < 0) { if (P->glide > 0 && s->v[i % voices].slot < 0 && s->v[i % voices].a > .001f) { v = i % voices; s->v[v].slot = i; s->of[i] = v; } else v = start(s, i, f, voices); }
+        if (v < 0) { if (P->glide > 0 && s->v[i % voices].slot < 0 && s->v[i % voices].a > .001f) { v = i % voices; s->v[v].slot = i; s->of[i] = v; s->v[v].stage = 1; s->v[v].of = f; } else v = start(s, i, f, voices); }
         else if (P->glide <= 0 && fabsf(log2f(f / s->v[v].to)) > .05f) { s->v[v].slot = -1; s->of[i] = -1; v = start(s, i, f, voices); }
+        else if (P->slurred && fabsf(log2f(f / s->v[v].of)) > .06f) s->v[v].stage = 1, s->v[v].of = f;
         s->v[v].to = f; amp[v] = vol[i] * rms * 2.7f; }
     const int K = P->filter < 0 || P->filter > PF_MOUTH ? 0 : P->filter; if (K < PF_MOUTH) { float q = 1 - expf(-n / (SR * .012f)); for (int i = 0; i < 5; i++) s->tap[i] += (kind[K].tap[i] - s->tap[i]) * q; s->comp += (kind[K].comp - s->comp) * q; }
-    float res = 4.4f * P->res * (2 - P->res) * (.6f + .4f * P->res), fall = expf(-16 / (SR * .01f * powf(300, P->decay))), wet = clampf(P->fold * 10, 0, 1), fk = 1 + 6.5f * P->fold, fs = P->symmetry * 1.5707963f;
+    float res = 4.4f * P->res * (2 - P->res) * (.6f + .4f * P->res), fall = expf(-16 / (SR * py_fall(P->decay))), let = expf(-16 / (SR * py_fall(P->release2))), rise = P->attack2 > 0 ? 16 / (SR * py_rise(P->attack2)) : 1, wet = clampf(P->fold * 10, 0, 1), fk = 1 + 6.5f * P->fold, fs = P->symmetry * 1.5707963f;
+    { int was = s->loud; s->loud = db > (was ? .08f : .16f); if (own && s->loud && !was) for (int v = 0; v < PY_VOICES; v++) s->v[v].stage = 1; }        /* the sound itself has no notes: its envelope starts as it gets loud */
     for (int v = 0; v < PY_VOICES; v++) {
         float ta = s->v[v].slot >= 0 ? amp[v] : 0, slide = P->glide > 0 ? 1 - expf(-16 / (SR * .01f * powf(35, P->glide))) : .3f; if (s->v[v].a < 1e-5f && ta <= 0) { s->v[v].a = 0; continue; }
         for (int i = 0; i < n; i += 16) {
-            int e = i + 16 < n ? i + 16 : n; if (!v) s->lev += (db - s->lev) * .05f, s->br += (bright - s->br) * .05f; s->v[v].f *= powf(s->v[v].to / s->v[v].f, slide);
+            int e = i + 16 < n ? i + 16 : n; if (!v) s->lev += (db - s->lev) * .05f, s->br += (bright - s->br) * .05f, s->fo += (P->follow - s->fo) * .25f; s->v[v].f *= powf(s->v[v].to / s->v[v].f, slide);
             float f = clampf(s->v[v].f * oct, 16, 9000), d = f / SR; step(&s->v[v].lfo, 16 * .31f / SR);
-            float c = clampf((20 * log10f(s->v[v].a + 1e-6f) + 46) / 40, 0, 1); s->v[v].fe *= fall; const West W = west(s, P, f * (P->mix2 > 0 && P->wave2 == PY_WEST && up2 > 1 ? up2 : 1));
-            float fc = clampf(40 * powf(2, 8.8f * P->cutoff + 5 * P->loud * (s->lev - .4f) + 6 * P->bright * (s->br - .3f) + 5 * P->env * s->v[v].fe - 5 * P->gate * (1 - c)) * (own ? 1 : sqrtf(f / 220)), 20, 18000), g = tanf(3.14159265f * fc / SR), G = g / (1 + g), rs = res * (fc > 9000 ? clampf(1 - (fc - 9000) / 9000, .2f, 1) : 1), ga = 1 / (1 + s->comp * rs), g2 = g, k = 1, k2 = 1, a1 = 1, a2 = 1;
+            float c = clampf((20 * log10f(s->v[v].a + 1e-6f) + 46) / 40, 0, 1); { float *q = &s->v[v].fe; if (s->v[v].slot < 0 || (own && !s->loud)) *q *= let; else if (s->v[v].stage) { *q += rise; if (*q >= 1) *q = 1, s->v[v].stage = 0; } else *q = P->sustain + (*q - P->sustain) * fall; } const West W = west(s, P, f * (P->mix2 > 0 && P->wave2 == PY_WEST && up2 > 1 ? up2 : 1));
+            float fc = clampf(40 * powf(2, 8.8f * P->cutoff + 5 * P->loud * (s->lev - .4f) + 6 * P->bright * (s->br - .3f) + 5 * P->env * s->v[v].fe + 7 * P->open * s->fo - 5 * P->gate * (1 - c)) * (own ? 1 : sqrtf(f / 220)), 20, 18000), g = tanf(3.14159265f * fc / SR), G = g / (1 + g), rs = res * (fc > 9000 ? clampf(1 - (fc - 9000) / 9000, .2f, 1) : 1), ga = 1 / (1 + s->comp * rs), g2 = g, k = 1, k2 = 1, a1 = 1, a2 = 1;
             float *ph = s->v[v].ph, *z = s->v[v].z, w = pulse(P->wave, sh, s->v[v].lfo), w2 = pulse(P->wave2, sh, s->v[v].lfo), d2 = clampf(d * up2, 1e-4f, .2f), dg = 1 + 9 * P->drive * P->drive, dn_ = 1 / (1 + 1.6f * P->drive);
             if (P->filter == PF_MOUTH) { g = tanf(3.14159265f * clampf(P->mouth[0], 150, 1500) / SR); g2 = tanf(3.14159265f * clampf(P->mouth[1], 500, 4000) / SR); k = .5f - .42f * P->res; k2 = .4f - .32f * P->res; a1 = 1 / (1 + g * (g + k)); a2 = 1 / (1 + g2 * (g2 + k2)); }
             for (int j = i; j < e; j++) {
