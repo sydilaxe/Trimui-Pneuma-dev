@@ -17,7 +17,7 @@
 static const UpdateApp app = {.repo = APP_REPO, .version = APP_VERSION, .asset = APP_NAME "-mustardos.muxapp", .folder = APP_NAME "/", .binary = APP_BINARY,
                               .api_env = APP_ENV "_UPDATE_API", .mine = mine};
 static atomic_int working;       /* 1: looking, 2: fetching and putting in */
-static int ready, hidden = 1, shown, restart; static uint32_t shown_at, clock_;
+static int ready, given_up, hidden = 1, shown, restart; static uint32_t shown_at, clock_;
 
 static void *work(void *u)
 {
@@ -41,6 +41,7 @@ int upd_tick(uint32_t now, int busy)
         ready = !https_init(APP_NAME "/" APP_VERSION " (TrimUI Brick)", "cacert.pem") || test;
     }
     if (!ready) return 0;
+    given_up = tries >= 5;
     int st = s->state;
     if (tries < 5 && (int32_t)(now - next) >= 0 && (st == UP_IDLE || st == UP_CHECK_FAILED) && !atomic_load(&working)) tries++, next = now + 60000, start(1);     /* Wi-Fi may take a while */
     if (st != was) {
@@ -70,5 +71,10 @@ int upd_key(int b)
     if (b == BI_B) { hidden = 1; shown = 0; return 1; }
     if (shown == UP_AVAILABLE || shown == UP_FAILED) start(2); else if (shown == UP_INSTALLED) restart = 1;
     return 1;
+}
+int upd_idle(void)
+{
+    if (!ready) return 1; if (atomic_load(&working)) return 0;
+    int st = update_status()->state; return st == UP_CURRENT || (st == UP_CHECK_FAILED && given_up) || (hidden && st >= UP_AVAILABLE && st != UP_CHECK_FAILED);
 }
 void upd_finish(void) { for (int i = 0; i < 150 && atomic_load(&working) == 2 && update_status()->progress >= 100; i++) usleep(100000); }

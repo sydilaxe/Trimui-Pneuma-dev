@@ -51,7 +51,7 @@ jobs:
             echo "::error::the binary needs a glibc newer than 2.28"; exit 1
           fi
           unzip -Z1 $m > build/list; unzip -Zl $m > build/kinds
-          for f in pneuma launch.sh mux_launch.sh wake_screen.sh sysinfo.sh glyph/pneuma.svg cacert.pem LICENSE LICENSE-mbedtls.txt; do
+          for f in pneuma launch.sh mux_launch.sh wake_screen.sh sysinfo.sh glyph/pneuma.svg cacert.pem snd-usb-audio-bk.ko LICENSE LICENSE-mbedtls.txt; do
             grep -qx "Pneuma/$f" build/list || { echo "::error::no $f in the package"; exit 1; }
           done
           unzip -p $m Pneuma/pneuma | cmp - $b

@@ -21,3 +21,31 @@ try: p.wait(8)
 except subprocess.TimeoutExpired: p.terminate(); p.wait(5)
 print('app exit', p.returncode, '| settings kept:', os.path.exists('pneuma.txt'))
 print([l for l in open('log', errors='replace').read().splitlines() if 'rror' in l or 'ail' in l][:4])
+# MENU: a tap leaves, held it opens the audio settings (and the buttons are theirs). Settings from 0.6 are found under their new names
+def run(keys, wait=9):
+    open('pneuma.txt', 'w').write('What plays=2\nEngine=4\nFilter at each note=0.5\nFilter at each note moved by=1 0.3\nand its fall=0.6\n')
+    for i in range(4):
+        if os.path.exists('shot%d.ppm' % i): os.remove('shot%d.ppm' % i)
+    p = subprocess.Popen([exe], env=dict(env, PN_KEYS=keys, SDL_RENDER_DRIVER='software'), stdout=open('log', 'w'), stderr=subprocess.STDOUT)
+    try: return p.wait(wait)
+    except subprocess.TimeoutExpired: p.terminate(); p.wait(5); return None
+fails = 0
+def ok(w, k, x=''):
+    global fails; print('ok  ' if k else 'FAIL', w, '' if k else x); fails += not k
+middle = lambda i: np.frombuffer(open('shot%d.ppm' % i, 'rb').read()[-640 * 480 * 3:], 'u1').reshape(480, 640, 3)[130:340, 45:595]
+ok('a tap on MENU leaves', run('...mn...') == 0)
+ok('held, it stays, and a tap leaves after that too', run('..!..m........n..!..aaab..!..mn', 12) == 0 and os.path.exists('shot2.ppm')); a, b, c = middle(0), middle(1), middle(2)
+ok('and the audio settings are open, then closed by B', (a != b).mean() > .2 and (a != c).mean() < .02, str(((a != b).mean(), (a != c).mean())))
+run('..ddddr..mn'); s = open('pneuma.txt').read(); ok('0.6\'s filter settings are kept', all(q in s for q in ('Envelope opens filter=0.5\n', 'Envelope opens filter moved by=1 0.3\n', 'Envelope decay=0.6\n', 'Original sound=0.52')), s[-600:])
+x.tofile('mic.f32'); env['PN_SOUND'] = 'mic.f32'; words = lambda i: np.frombuffer(open('shot%d.ppm' % i, 'rb').read()[-640 * 480 * 3:], 'u1').reshape(480, 640, 3)[10:34, 436:590]
+ok('X records, plays and goes back to live, with a synth for an engine', run('..!x....!x....!x..!..mn') == 0); w = [(words(i) > 90).any() for i in range(4)]; ok('and says so', w == [False, True, True, False], str(w))
+import glob, shutil, wave
+def wav(p): w = wave.open(p); b = np.frombuffer(w.readframes(w.getnframes()), 'u1').reshape(-1, 3).astype('i4'); return ((b[:, 0] << 8 | b[:, 1] << 16 | b[:, 2] << 24) >> 8) / 8388607, (w.getframerate(), w.getnchannels(), w.getsampwidth())
+def inside(y):                     # it is a piece of what the mic heard, sample for sample
+    q = np.concatenate([x, x]); c = np.fft.irfft(np.fft.rfft(q, 1 << 20) * np.conj(np.fft.rfft(y, 1 << 20))); at = int(c[:len(q) - len(y)].argmax()); return abs(q[at:at + len(y)] - y).max()
+shutil.rmtree('phrases', True); r = run('..x........x....x..x......x.........mn', 14); f = sorted(glob.glob('phrases/*')); ok('each phrase is kept, with its settings', r == 0 and [os.path.basename(p) for p in f] == ['phrase 001.txt', 'phrase 001.wav', 'phrase 002.txt', 'phrase 002.wav'], str((r, f)))
+y, how = wav('phrases/phrase 001.wav'); ok('as it came in, 48 kHz and 24 bits', how == (48000, 1, 3) and len(y) > 20000 and inside(y) < 1e-5, str((how, len(y), inside(y)))); ok('the settings are the ones it was played with', 'Envelope opens filter=0.5\n' in open('phrases/phrase 001.txt').read())
+# one from elsewhere: stereo, 44.1 kHz, 16 bits. SETUP is one page back; its first line chooses the phrase
+w = wave.open('phrases/a tune.wav', 'wb'); w.setparams((2, 2, 44100, 0, 'NONE', '')); w.writeframes((np.repeat(np.sin(2 * np.pi * 440 * np.arange(44100) / 44100), 2) * 9000).astype('<i2').tobytes()); w.close(); open('phrases/not one.wav', 'w').write('hello')
+r = run('..b..!r......!x..!x......!r.....!..mn', 14); w = [(words(i) > 90).any() for i in range(5)]; ok('a saved one plays round; X stops it, and plays it again; what isn\'t a sound is refused', r == 0 and w == [False, True, False, True, False], str((r, w)))
+sys.exit(fails)
