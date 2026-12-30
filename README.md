@@ -1,4 +1,4 @@
-# Pneuma 0.13.0
+# Pneuma 0.14.0
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -112,13 +112,13 @@ The meters beside the spectrum. Each can move any setting of the synthesis (**A*
 |---|---|
 | **loud** | how loud, -48 to -6 dB |
 | **breath** | how much is noise and not tone. The room's own noise, learned while you don't play, is left out |
-| **bright** | how far the overtones reach for that note, against how far yours have reached: it goes by the tone, not by the note. It takes half a minute or so of playing to know you. A sound with no note: where the middle of it is, 300 Hz to 8 kHz |
+| **bright** | how far the overtones reach for that note. *Brightness scale* (*VOICE*; when taken apart, *SETUP*): **fixed**, the same sound always reads the same, on a scale for the instrument in *You play*; or **learns yours**, against how far yours have reached, which takes half a minute or so of playing and moves with what you play. A sound with no note: where the middle of it is, 300 Hz to 8 kHz |
 | **middle** | the brightness between 350 and 3200 Hz |
 | **jaw**, **tongue** | the first two formants, of a voice. They pale where they can't be told (a high note), and over about 400 Hz they stay where they were |
 | **S** | s, sh, z, a hat, a scrape: hiss that comes suddenly, within 15 ms. The overtones of a reed or a string aren't hiss |
 | **voiced** | whether there is a voice or a note under it |
 
-*VOICE* has: **Hear S sounds** (how readily; 0 is off), **S softer** (for the engines; your original sound keeps them) and **S in the vocoder** (noise for each s, so that words come through). Notes stop for an s, and resynthesis lets it through as it is.
+*VOICE* has: **Brightness scale** (above), **Hear S sounds** (how readily; 0 is off), **S softer** (for the engines; your original sound keeps them) and **S in the vocoder** (noise for each s, so that words come through). Notes stop for an s, and resynthesis lets it through as it is.
 
 *NOTES*, **You play**: *didgeridoo, low drones* listens down to 45 Hz, and so does a *Lowest note* under C#2. The others stop at 70 Hz, where mains hum can't be taken for a note.
 

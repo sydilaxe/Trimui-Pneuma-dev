@@ -233,10 +233,11 @@ static void frame(Pn*s,const PnParams*P){
             if(hz>350&&hz<3200){float w=(p-b)*hz*hz;tn+=w*o;td+=w;}}
         (void)mx;float f0=0;for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0&&(f0==0||s->tf[v]<f0))f0=s->tf[v];if(P->note>0)f0=P->note;
         /* octaves of overtones above the lowest note: fewer for a higher one, by as much as this player's have been, and against how far theirs go up and down.
-         * What is usual is learned in the first seconds of playing, and goes on being learned, slower */
+         * With a scale given, by as much as recordings of many instruments have been, and the same sound always reads the same. Without:
+         * what is usual is learned in the first seconds of playing, and goes on being learned, slower */
         const int tune=f0>0&&s->airy<.75f;s->bare=tune||s->gateg<.5f?0:s->bare+1;float br0=s->bare>8&&!s->wait?clampf((an/ad-8.2f)/4.7f,0,1):s->bright;      /* with no note for a while: where the middle of it all is, 300 Hz to 8 kHz */
         if(tune&&den>0&&s->gateg>.5f&&!s->wait){float x=log2f(f0/110),y=num/den-log2f(f0),w=s->known<1600?1.f/(s->known+++80):.0006f,dx=x-s->fx_,dy=y-s->fy,a=clampf((s->fxy-.05f)/(s->fxx+.1f),-1.1f,.1f),e=dy-a*dx;
-            br0=clampf(.5f+e/(3.2f*sqrtf(s->fr2)),0,1);s->fx_+=dx*w;s->fy+=dy*w;s->fxx+=(dx*dx-s->fxx)*w;s->fxy+=(dx*dy-s->fxy)*w;e*=e;if(e>4*s->fr2)e=4*s->fr2;s->fr2+=(e-s->fr2)*w;s->fr2=clampf(s->fr2,.01f,.5f);}
+            br0=P->light>P->dark?clampf((y+P->per*x-P->dark)/(P->light-P->dark),0,1):clampf(.5f+e/(3.2f*sqrtf(s->fr2)),0,1);s->fx_+=dx*w;s->fy+=dy*w;s->fxx+=(dx*dx-s->fxx)*w;s->fxy+=(dx*dy-s->fxy)*w;e*=e;if(e>4*s->fr2)e=4*s->fr2;s->fr2+=(e-s->fr2)*w;s->fr2=clampf(s->fr2,.01f,.5f);}
         float th=td>0?clampf((tn/td-log2f(400))/2.8f,0,1):s->throat,ai=sqrtf(pb/(pb+pt0+1e-9f));
         s->bright+=(br0-s->bright)*.35f;if(!s->wait)s->throat+=(th-s->throat)*.35f;s->airy+=(ai-s->airy)*.35f;if(!s->wait)formants(s,P->marks>0?P->marks:1,P->note);
         PnHeard*h=&s->heard;h->n=0;h->level=s->gateg>.5f?lev:0;h->bright=s->bright;h->throat=s->throat;h->air=s->airy;h->form[0]=s->fm[0];h->form[1]=s->fm[1];h->sure=s->fsure;h->hiss=P->hiss;h->frame++;
