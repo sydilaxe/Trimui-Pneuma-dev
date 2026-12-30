@@ -86,7 +86,8 @@ Each has up to four settings of its own, and keeps them as you leave them; L2 + 
 
     CEM, Moog, Synthacon, MS-20 and MFOS sing by themselves with resonance near 100%, also when you don't play.
   - **Follower**: your loudness opens it (below 0: closes it), with its own speed up and down. It goes by the loudest of the last while, so a quiet mic opens it as far as a loud one. In the MPE / WIND area it follows the breath.
-  - Cutoff, resonance, drive, how far it follows the note, and an envelope for each note. The synth's own FILTER stays as it is.
+  - **Drive** has a page of its own, *DRIVE*: *soft*, or a *preamp* of two transistors as in a guitar pedal, with a tone and a level; **before the filter**, which then tames it, or **after** it, so that the resonance is driven too. The preamp's values are chosen by ear and measuring, not one pedal's.
+  - Cutoff, resonance, how far it follows the note, and an envelope for each note. The synth's own FILTER stays as it is.
 - **ROUTING**, with two engines: what A and B do to each other, with a picture of it. Any two can.
   - *A + B*, a mix, is the usual. *A ring B*: their sums and differences. *A AM B*, *B AM A*: one shakes the other's loudness. *A FM B*, *B FM A*: one bends the other's pitch. *A cross B*: each bends the other. *A vocodes B*, *B vocodes A*: one's spectrum on the other. *You vocode A + B*: yours on both. *A into B*, *B into A*: one goes through the other in place of your sound, and isn't heard beside it: the synth into grains, or the resynthesis into the synth, through its folding, filter and envelope.
   - *Mix, A to B*: how much of each; *Modulation depth*; *Modulator tone*, lower for a rounder modulator and a clearer result; *A and B plain, beside it*.
@@ -130,7 +131,7 @@ Plug one in and its knobs and sliders have the settings that matter, with the co
 
 In the MPE / WIND area scenes 2 and 3 work when grains or a synth are chosen; otherwise it is the fifth. Buttons: **S** opens a page; **M** 1-5 engine A, **Select** 1-5 engine B, 6 none (resynthesis, vocoder, poly, mono, grains); **R** the first eight routings; Play or Rec a phrase; Stop silence; Cycle freeze; Track the next page; Marker < > the next sound or instrument; Marker set the presets.
 
-**nanoKEY Studio.** Its knobs go with the page that is open (GRAINS, OSC, FILTER, ENV, RESYNTH, ROUTING); elsewhere they are scene 1's. VCF has cutoff, resonance, drive, the follower's amount, up and down, envelope and decay. The touch pad: modulation depth across, the filter upwards (the instrument's first two settings in the other area). The keys play. For the eight pads write `controllers/Pneuma.nanokey_st_set` to it: 1-5 engine A, 6 phrase, 7 freeze while held, 8 silence.
+**nanoKEY Studio.** Its knobs go with the page that is open (GRAINS, OSC, FILTER, ENV, RESYNTH, ROUTING); elsewhere they are scene 1's. VCF has cutoff, resonance, drive, the follower's amount, up and down, envelope and decay; DRIVE has drive, tone, level, cutoff, resonance, follower, envelope and the filter's level. The touch pad: modulation depth across, the filter upwards (the instrument's first two settings in the other area). The keys play. For the eight pads write `controllers/Pneuma.nanokey_st_set` to it: 1-5 engine A, 6 phrase, 7 freeze while held, 8 silence.
 
 Made from the controllers' own set files and tested with their messages, not yet with the controllers.
 
