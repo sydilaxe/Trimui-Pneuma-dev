@@ -5,9 +5,6 @@
 #define NB (PN_N/2+1)
 #define MAXPK 80
 #define PNEAR 5.5f
-#ifndef STAND
-#define STAND 4.f
-#endif
 #define NDL 8
 #define DLEN 8192
 #define LB 426                   /* 5 kHz, in bins of the pitch window: where formants are looked for */
@@ -66,7 +63,23 @@ void pn_init(Pn*s){
     s->fm[0]=500;s->fm[1]=1500;
     s->fx_=.9f;s->fy=1.1f;s->fxx=.4f;s->fxy=-.2f;s->fr2=.2f;
 }
-/* the notes behind a set of partials (pa is used up): the best-supported fundamental, again and again */
+/* a note on another's overtone, an octave or a twelfth over it. From all the first four of its overtones, and from all but the strongest: how far (a logarithm)
+ * they have to stand over what the other notes would have there by themselves; the first and the second of them, at least this; none counts for more than the cap */
+#define LIFT .55f
+#define FIRST .25f
+#define SECOND .25f
+#define CAP 1.2f
+#define LEAST .012f                    /* of the loudest: what can't be seen is taken to be this */
+static float near_(const float*pf,const float*p,int np,float t,float w,float least){float x=least;for(int k=0;k<np;k++)if(fabsf(pf[k]-t)<w&&p[k]>x)x=p[k];return x;}
+/* by how many times (a logarithm) the overtones of a note at u stand over what the notes there would have at those places by themselves: that is reckoned
+ * from their overtones on either side. All of the first four together: one loud overtone alone isn't a note */
+static float lifted(const float*pf,const float*p,int np,const float*nf,int nn,int skip,float u,float top){
+    float sum=0,most=-9;int n=0;for(int o=1;o<=4;o++){const float t=u*o,lo=top*LEAST;if(t>4700)break;float e=lo*lo,m=near_(pf,p,np,t,t*.018f,lo);
+        for(int v=0;v<nn;v++){if(v==skip)continue;const float f=nf[v],k=t/f;const int h=(int)(k+.5f);if(h<1||fabsf(k-h)>h*.018f)continue;const float w=f*h*.018f<f*.2f?f*h*.018f:f*.2f;
+            float x=h==1?m:sqrtf(near_(pf,p,np,f*(h-1),w,lo)*(f*(h+1)<4900?near_(pf,p,np,f*(h+1),w,lo):near_(pf,p,np,f*(h-1),w,lo)));e+=x*x;}
+        float r=.5f*logf(m*m/e);if((o==1&&r<FIRST)||(o==2&&r<SECOND))return 0;if(r>CAP)r=CAP;sum+=r;n++;if(r>most)most=r;}
+    return n<2?0:n>2&&(sum-most)/(n-1)<.5f?0:sum/n;
+}
 int pn_pick(const float*pf,float*pa,int np,float*nf,float*na){
     float p0[MAXPK],top=0,first=0;int nn=0;if(np>MAXPK)np=MAXPK;memcpy(p0,pa,np*sizeof(float));for(int i=0;i<np;i++)if(pa[i]>top)top=pa[i];
     while(nn<PN_VOICES){
@@ -77,7 +90,7 @@ int pn_pick(const float*pf,float*pa,int np,float*nf,float*na){
             for(int h=1;h<=8;h++){float t=pf[i]*h;if(t>5900)break;float w=1.f/(float)h;wsum+=w;
                 float b=0;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f&&pa[j]>b)b=pa[j];
                 if(b>0){sc+=w*sqrtf(b);got+=w;}}
-            sc*=.4f+.6f*got/wsum;
+            {const float g=got/wsum;sc*=.4f+.6f*g;}
             sc*=sqrtf(sqrtf(pa[i]/top));
             if(sc>best){best=sc;bf=pf[i];bi=i;}
         }
@@ -88,11 +101,11 @@ int pn_pick(const float*pf,float*pa,int np,float*nf,float*na){
         for(int h=1;h<=14;h++){float t=bf*h;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f){
             float take=h==1?pa[j]:a0*1.5f; pa[j]=pa[j]>take?pa[j]-take:0;}}
     }
-    /* a note at a whole multiple of another is most often that one's overtone (a reed's third can be louder than its first): it is
-     * believed only if it and the one an octave over it both stand well above the overtones on either side */
-    for(int i=0;i<nn;i++)for(int j=0;j<nn;j++){float q=nf[i]/nf[j];int h=(int)(q+.5f);if(i==j||h<2||h>8||fabsf(q-h)>h*.012f)continue;int real=1;
-        for(int o=1;o<=2&&real;o++){float x[3];for(int z=0;z<3;z++){float t=nf[j]*(h*o+z-1);x[z]=top*.004f;for(int k=0;k<np;k++)if(fabsf(pf[k]-t)<nf[j]*.2f&&p0[k]>x[z])x[z]=p0[k];}real=x[1]>STAND*sqrtf(x[0]*x[2]);}
-        if(!real){for(int k=i;k<nn-1;k++)nf[k]=nf[k+1],na[k]=na[k+1];nn--;i--;break;}}
+    /* a note at a whole multiple of another is most often that one's overtone: believed only if it lifts what it shares. And where one was hidden so, it is added */
+    for(int i=0;i<nn;i++)for(int j=0;j<nn;j++){float q=nf[i]/nf[j];int h=(int)(q+.5f);if(i==j||h<2||h>8||fabsf(q-h)>h*.012f)continue;
+        if(lifted(pf,p0,np,nf,nn,i,nf[i],top)<LIFT){for(int k=i;k<nn-1;k++)nf[k]=nf[k+1],na[k]=na[k+1];nn--;i--;break;}}
+    for(int j=0,had=nn;j<had;j++)for(int q=2;q<=4&&nn<PN_VOICES;q++){const float f=nf[j]*q;int k=0;for(;k<nn;k++)if(fabsf(nf[k]/f-1)<.03f)break;if(k<nn||f>2200)continue;if(q==4){for(k=0;k<nn;k++)if(fabsf(nf[k]/(nf[j]*2)-1)<.03f)break;if(k<nn)continue;}
+        if(lifted(pf,p0,np,nf,nn,-1,f,top)>LIFT){float best=0,at=f;for(k=0;k<np;k++)if(fabsf(pf[k]-f)<f*.018f&&p0[k]>best)best=p0[k],at=pf[k];nf[nn]=at;na[nn++]=best;}}
     return nn;
 }
 /* ---- which notes: peaks, then the best-supported fundamental again and again ---- */

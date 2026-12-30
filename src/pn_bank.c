@@ -21,6 +21,10 @@
 #ifndef PURE
 #define PURE .2f
 #endif
+#define BOTH 60                        /* looks a note stays that shares its overtones with one under it: they beat, and the evidence comes and goes */
+#define FADED .5f                      /* a note whose own tone is under this of what it was is over */
+#define GONE 5                         /* looks until it goes then */
+#define TAKE 10                        /* and until a new one may have its place */
 #ifndef SAID
 #define SAID 3
 #endif
@@ -40,8 +44,11 @@ static void look(Pb *s, float level, float gate)
     if (s->hi > 0) { int j = 0; for (int i = 0; i < nn; i++) if (nf[i] > s->lo / 1.03f && nf[i] < s->hi * 1.03f) nf[j] = nf[i], na[j++] = na[i]; nn = j; }
     s->np = np; int used[PN_VOICES] = {0}; s->n = 0;
     for (int v = 0; v < PB_VOICES; v++) if (s->age[v]) { int b = -1; float bd = .05f; for (int i = 0; i < nn; i++) if (!used[i]) { float d = fabsf(log2f(nf[i] / s->nf[v])); if (d < bd) bd = d, b = i; }
-        if (b >= 0) { used[b] = 1; float d = fabsf(log2f(nf[b] / s->nf[v])) * 40; s->nf[v] += (nf[b] - s->nf[v]) * (d > .6f ? .6f : d < .2f ? .2f : d); s->na[v] = na[b]; if (s->age[v] < 1000) s->age[v]++; s->miss[v] = 0; } else if (!s->on[v] || ++s->miss[v] > (s->age[v] > OLD ? STAY : 3) + 2 * more) s->age[v] = s->miss[v] = s->on[v] = 0; }
-    for (int i = 0; i < nn; i++) if (!used[i]) for (int v = 0; v < PB_VOICES; v++) if (!s->age[v]) { s->age[v] = 1; s->nf[v] = nf[i]; s->na[v] = na[i]; break; }
+        if (b >= 0) { used[b] = 1; float d = fabsf(log2f(nf[b] / s->nf[v])) * 40; s->nf[v] += (nf[b] - s->nf[v]) * (d > .6f ? .6f : d < .2f ? .2f : d); s->na[v] = na[b]; if (s->age[v] < 1000) s->age[v]++; s->miss[v] = 0; } else { float left = 0; for (int i = 0; i < np; i++) if (fabsf(pf[i] / s->nf[v] - 1) < .025f && s->pa[i] > left) left = s->pa[i];       /* not picked, but is it still there? If its own tone has faded it is over; if not, it may only be hidden */
+                int both = 0; for (int u = 0; u < PB_VOICES; u++) if (u != v && s->on[u] && s->age[u] > s->miss[v] + OLD) { const float q = s->nf[v] / s->nf[u], k = rintf(q); both |= k > 1 && fabsf(q - k) < .02f * k; }       /* over a note it was sounding with: they beat */
+                if (!s->on[v] || ++s->miss[v] > (s->age[v] > OLD ? left > FADED * s->na[v] ? both ? BOTH : STAY : GONE : 3) + 2 * more) s->age[v] = s->miss[v] = s->on[v] = 0; } }
+    for (int i = 0; i < nn; i++) if (!used[i]) { int to = -1; for (int v = 0; v < PB_VOICES && to < 0; v++) if (!s->age[v]) to = v; if (to < 0) { for (int v = 0; v < PB_VOICES; v++) if (s->miss[v] >= TAKE && (to < 0 || s->miss[v] > s->miss[to])) to = v; if (to >= 0) s->miss[to] = s->on[to] = 0; }        /* all places taken: that of the one longest unheard */
+        if (to >= 0) s->age[to] = 1, s->nf[to] = nf[i], s->na[to] = na[i]; }
     /* from silence a note is believed at once (three looks); beside others only when it is strong or has lasted: overtones and echoes flash */
     float t = 1e-9f; int were = 0; for (int v = 0; v < PB_VOICES; v++) if (s->age[v] >= SAID && s->na[v] > t) t = s->na[v];
     for (int v = 0; v < PB_VOICES; v++) if (s->on[v] && s->age[v] > OLD) were = 1;

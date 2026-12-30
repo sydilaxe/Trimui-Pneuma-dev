@@ -1,4 +1,4 @@
-# Pneuma 0.12.1
+# Pneuma 0.13.0
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
