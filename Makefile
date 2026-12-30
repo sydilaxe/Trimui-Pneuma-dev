@@ -1,8 +1,8 @@
 # make package -> build/Pneuma-mustardos.muxapp (Brick, Brick Hammer, Brick Pro).   pip install ziglang
 ZIG ?= python3 -m ziglang
 T := -target aarch64-linux-gnu.2.28
-B := $(addprefix vendor/brickio/,usbaudio.c aring.c duplex.c tune.c kdrv.c midi.c perflog.c uapanel.c gfx.c appupdate.c https.c)
-SRC := src/main.c src/pn_split.c src/pn_midi.c src/pn_wind.c src/pn_mpe.c src/pn_scale.c src/pn_grain.c src/pn_resyn.c src/pn_synth.c src/pn_track.c src/pn_bank.c src/pn_voc.c src/pn_tape.c src/pn_wav.c src/pn_fx.c vendor/brick_input.c src/update.c $(B)
+B := $(addprefix vendor/brickio/,usbaudio.c aring.c duplex.c tune.c kdrv.c midi.c perflog.c uapanel.c namepop.c gfx.c appupdate.c https.c)
+SRC := src/main.c src/pn_split.c src/pn_midi.c src/pn_wind.c src/pn_elec.c src/pn_dm48.c src/pn_mpe.c src/pn_scale.c src/pn_grain.c src/pn_resyn.c src/pn_synth.c src/pn_track.c src/pn_bank.c src/pn_voc.c src/pn_tape.c src/pn_wav.c src/pn_fx.c vendor/brick_input.c src/update.c $(B)
 F := -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Wno-unused-result -Wno-missing-field-initializers -Wno-unused-parameter -Isrc -Ivendor -Ivendor/brickio -Ivendor/third_party/SDL2-2.30.9-headers -Ithird_party/mbedtls/include
 M := build/mux/Pneuma
 package: build/pneuma
@@ -19,15 +19,17 @@ build/host/libmbedtls.a: $(MBED_SRC)
 build/pneuma: $(SRC) $(wildcard src/*.h src/*.inc) build/zig/libmbedtls.a
 	mkdir -p build/sdl build/o && python3 vendor/tools/mksdlstub.py build/sdl/stub.c $(SRC)
 	$(ZIG) cc $(T) -shared -Wl,-soname,libSDL2-2.0.so.0 -o build/sdl/libSDL2-2.0.so.0 build/sdl/stub.c
-	for f in pn_split pn_midi pn_wind pn_mpe pn_scale pn_grain pn_resyn pn_synth pn_track pn_bank pn_voc pn_tape pn_wav pn_fx; do $(ZIG) cc $(T) -mcpu=cortex_a53 -O3 -ffast-math -fno-finite-math-only $(F) -c -o build/o/$$f.o src/$$f.c || exit 1; done
-	$(ZIG) cc $(T) -mcpu=cortex_a53 -O2 $(F) -o $@ src/main.c src/update.c vendor/brick_input.c $(B) build/zig/libmbedtls.a build/o/pn_split.o build/o/pn_midi.o build/o/pn_wind.o build/o/pn_mpe.o build/o/pn_scale.o build/o/pn_grain.o build/o/pn_resyn.o build/o/pn_synth.o build/o/pn_track.o build/o/pn_bank.o build/o/pn_voc.o build/o/pn_tape.o build/o/pn_wav.o build/o/pn_fx.o build/sdl/libSDL2-2.0.so.0 -lm -lpthread -ldl -Wl,--allow-shlib-undefined -s
+	for f in pn_split pn_midi pn_wind pn_elec pn_dm48 pn_mpe pn_scale pn_grain pn_resyn pn_synth pn_track pn_bank pn_voc pn_tape pn_wav pn_fx; do $(ZIG) cc $(T) -mcpu=cortex_a53 -O3 -ffast-math -fno-finite-math-only $(F) -c -o build/o/$$f.o src/$$f.c || exit 1; done
+	$(ZIG) cc $(T) -mcpu=cortex_a53 -O2 $(F) -o $@ src/main.c src/update.c vendor/brick_input.c $(B) build/zig/libmbedtls.a build/o/pn_split.o build/o/pn_midi.o build/o/pn_wind.o build/o/pn_elec.o build/o/pn_dm48.o build/o/pn_mpe.o build/o/pn_scale.o build/o/pn_grain.o build/o/pn_resyn.o build/o/pn_synth.o build/o/pn_track.o build/o/pn_bank.o build/o/pn_voc.o build/o/pn_tape.o build/o/pn_wav.o build/o/pn_fx.o build/sdl/libSDL2-2.0.so.0 -lm -lpthread -ldl -Wl,--allow-shlib-undefined -s
 FX := src/pn_fx.c src/pn_split.c src/pn_resyn.c src/pn_synth.c src/pn_grain.c src/pn_scale.c src/pn_track.c src/pn_bank.c src/pn_voc.c src/pn_tape.c
 # make -j4 test runs them side by side
-test: t-mpe t-midi t-app t-tune t-fx t-update
+test: t-dm48 t-mpe t-midi t-app t-tune t-fx t-update
 t-update: build/pn-host
 	python3 tests/update_test.py build/pn-host
+t-dm48:
+	mkdir -p build && python3 tests/dm48_test.py
 t-mpe:
-	mkdir -p build && cc -g -fsanitize=address,undefined -o build/mpe_test tests/mpe_test.c src/pn_mpe.c src/pn_wind.c src/pn_scale.c -lm && build/mpe_test
+	mkdir -p build && cc -g -fsanitize=address,undefined -o build/mpe_test tests/mpe_test.c src/pn_mpe.c src/pn_wind.c src/pn_elec.c src/pn_dm48.c src/pn_scale.c -lm && build/mpe_test
 t-midi: build/pn-host
 	python3 tests/midi_app_test.py build/pn-host
 t-app: build/pn-host
@@ -37,7 +39,7 @@ t-tune:
 t-fx: build/pn-host
 	cc -O2 -g -fsanitize=address,undefined -o build/fx tests/fx.c $(FX) -lm && cc -O2 -o build/hear tests/hear.c src/pn_split.c src/pn_midi.c -lm
 	python3 tests/fx_test.py build/pn-host
-.PHONY: package test t-update t-mpe t-midi t-app t-tune t-fx
+.PHONY: package test t-dm48 t-update t-mpe t-midi t-app t-tune t-fx
 SDL2 ?= $(firstword $(wildcard /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0))
 build/pn-host: $(SRC) $(wildcard src/*.h src/*.inc) build/host/libmbedtls.a
 	mkdir -p build && cc -g -O2 $(F) -o $@ $(SRC) build/host/libmbedtls.a $(SDL2) -lm -lpthread -ldl

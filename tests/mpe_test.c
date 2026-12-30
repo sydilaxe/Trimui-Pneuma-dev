@@ -20,6 +20,25 @@ static PnMpe E; static void ein(int a, int b, int c) { uint8_t m[3] = {a, b, c};
 /* a DM48X: a channel for each hole, no set-up message, bends of two semitones. Straight in, or through pe_in as MPE and then in */
 static int thru; static void d3(int a, int b, int c) { uint8_t m[3] = {a, b, c}; int n = (a & 0xe0) == 0xc0 ? 2 : 3; if (thru) pe_in(&E, PZ_EACH, 2, m, n, both, 0); else pw_midi(&S, &P, m, n); }
 static void harp(int t) { thru = t; fresh(t ? PZ_AUTO : PZ_EACH); pe_init(&E); if (t) pe_announce(both, 0); *lg = 0; }
+/* the electronic instruments, played by a DM48X */
+static void set(int k, float color, float motion, float tail, float rub) { harp(0); P.model = PW_MODELS + k; for (int i = 0; i < 4; i++) P.own[i] = px_kind[k].set[i].at; if (k < PX_OWN) P.own[0] = color, P.own[1] = motion; if (k == PX_OWN + DM_UNDER) P.own[3] = 0; if (k == PX_OWN + DM_FERAL) P.own[3] = 0; P.tail = tail; P.rub = rub; }
+static float loud(void) { double a = 0; for (int i = 24000; i < 48000; i++) a += L[i] * L[i] + R[i] * R[i]; return sqrt(a / 48000); }
+static float shine(void) { double a = 0, b = 1e-12; for (int i = 24001; i < 48000; i++) { float d = L[i] - L[i - 1]; a += d * d; b += L[i] * L[i]; } return sqrt(a / b); }        /* where the middle of its spectrum is */
+static void electronic(void)
+{
+    char w[120]; static float one[48000];
+#define EK(what, x) (sprintf(w, "%s: %s", px_kind[k].name, what), ok(w, x))
+    for (int k = 0; k < PX_KINDS; k++) {
+        set(k, .5f, .4f, 0, 0); d3(0xb1, 11, 127); d3(0x91, 60, 90); d3(0xb4, 11, 127); d3(0x94, 67, 90); play(1); play(1); EK("full breath: two notes, in tune", has(60) > .02f && has(67) > .02f && has(61) < .35f * has(60) && has(66) < .35f * has(67));
+        d3(0xe4, 127, 127); play(1); EK("a bend moves its own note", has(69) > .02f && (k == PX_MAGNETS || k == PX_OWN + DM_FERAL || has(67) < .5f * has(69)) && has(60) > .02f); d3(0xb4, 11, 6); play(1); play(1); EK("each its own breath", has(60) > 2.5f * has(69));
+        d3(0x81, 60, 0); d3(0x84, 67, 0); play(1); play(1); EK("then silence", loud() < 1e-3f);
+        float q[2]; for (int h = 0; h < 2; h++) { set(k, .5f, .5f, 0, 0); d3(0xb1, 11, h ? 127 : 30); d3(0x91, 57, 90); play(1); play(1); q[h] = shine(); } sprintf(w, "%s: breath changes the sound, not only the level (x %.2f)", px_kind[k].name, q[1] / q[0]); ok(w, q[1] / q[0] > 1.1f || q[1] / q[0] < .87f);
+        for (int h = 0; h < 2; h++) { set(k, .5f, .5f, .3f, h); d3(0xb1, 11, 110); d3(0x91, 60, 90); play(1); if (!h) memcpy(one, L, sizeof one); } EK("one note alone has nothing to rub against", !memcmp(one, L, sizeof one));
+        for (int h = 0; h < 2; h++) { set(k, .3f, .1f, .1f, h); d3(0xb1, 11, 127); d3(0x91, 60, 90); d3(0xb4, 11, 127); d3(0x94, 67, 90); play(1); play(1); q[h] = has(48); } sprintf(w, "%s: two notes rubbed make the one between them (%.4f to %.4f)", px_kind[k].name, q[0], q[1]); ok(w, k < PX_OWN ? q[1] > 1.5f * q[0] && q[1] > .004f : q[1] > q[0] * 1.03f);       /* (the patch's engines have a tone there already, an octave under) */
+        set(k, 1, 1, .5f, 1); for (int i = 0; i < 4; i++) P.own[i] = 1; P.growl = P.air = P.space = P.bright = 1; srand(k); float top = 0; for (int i = 0; i < 3000; i++) { int c = 1 + rand() % 12; switch (rand() % 4) { case 0: d3(0x90 | c, 36 + rand() % 60, 90); break; case 1: d3(0x80 | c, 36 + rand() % 60, 0); break; case 2: d3(0xb0 | c, 11, rand() & 127); break; default: d3(0xe0 | c, rand() & 127, rand() & 127); } memset(L, 0, 128 * 4); memset(R, 0, 128 * 4); pw_process(&S, &P, L, R, 128); for (int j = 0; j < 128; j++) { if (!(fabsf(L[j]) <= top)) top = fabsf(L[j]); if (L[j] != L[j]) top = 99; } } EK("everything at its worst: finite, and not wild", top > .05f && top <= 1);
+    }
+    float q[3]; for (int h = 0; h < 3; h++) { set(PX_RADIO, .4f, 0, 0, 0); d3(0xb1, 11, h == 0 ? 20 : h == 1 ? 60 : 127); d3(0x91, 69, 90); play(1); play(1); q[h] = has(69) / loud(); } sprintf(w, "SHORTWAVE: the tone comes out of the static as the breath grows (%.2f, %.2f, %.2f)", q[0], q[1], q[2]); ok(w, q[0] < .15f && q[1] > 2 * q[0] && q[2] > 1.3f * q[1]);
+}
 static void dm48x(int t)
 {
     const char *pre = t ? "DM48X, sent on as MPE" : "DM48X"; char w[120];
@@ -83,5 +102,6 @@ int main(void)
     /* anything at all: every note begun is ended, on a channel of the zone */
     pe_init(&E); static int held[16][128]; srand(4); int fine = 1; *lg = 0; for (int i = 0; i < 200000; i++) { uint8_t m[3] = {0x80 | (rand() % 0x70), rand() & 127, rand() & 127}; *lg = 0; pe_in(&E, rand() % 4, 2, m, (m[0] & 0xe0) == 0xc0 ? 2 : 3, out, 0); for (char *q = lg; *q;) { unsigned a1, a2; if (sscanf(q, "%2x%2x", &a1, &a2) == 2) { if ((a1 & 0xf0) == 0x90) fine &= (a1 & 15) >= 1 && (a1 & 15) <= 8 && !held[a1 & 15][a2]++; if ((a1 & 0xf0) == 0x80) held[a1 & 15][a2]--; } q = strchr(q, ' ') + 1; } }
     *lg = 0; pe_off(&E, out, 0); for (char *q = lg; *q; q = strchr(q, ' ') + 1) { unsigned a1, a2; sscanf(q, "%2x%2x", &a1, &a2); held[a1 & 15][a2]--; } int left = 0; for (int i = 0; i < 16; i++) for (int k = 0; k < 128; k++) left += held[i][k] != 0; ok("200,000 random messages: nothing doubled, nothing left on", fine && !left);
+    electronic();
     printf(bad ? "%d FAILED\n" : "all passed\n", bad); return !!bad;
 }

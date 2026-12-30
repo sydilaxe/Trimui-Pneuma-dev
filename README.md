@@ -1,14 +1,32 @@
-# Pneuma 0.8.1
-Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. **Not yet run on a Brick.**
+# Pneuma 0.9.1
+Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; L1 goes from one to the other.
 
 | | |
 |---|---|
-| **WIND CONTROLLER** | Clarinet, sax, flute and free reed, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
+| **WIND CONTROLLER** | Clarinet, sax, flute and free reed, and thirteen electronic instruments, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
 | **MIC** | A synthesis effect driven by an acoustic sound (a harmonica, a wind, a voice, a field recording), and MIDI from what it hears |
 
-A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back the usual. **SELECT** opens a setting: finer steps, what it does, and in the synthesis what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave or the envelope follower; *How far*). START silences. **MENU**: a tap leaves, held for half a second it opens the audio settings. Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
+A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back the usual. **SELECT** opens a setting: finer steps, what it does, and in the synthesis what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave or the envelope follower; *How far*). **SELECT held** opens the presets. START silences. **MENU**: a tap leaves, held for half a second it opens the audio settings. Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
+
+### Presets
+Hold SELECT for half a second. The first line keeps the sound you have now, under a name (a name is there already; A changes it). On a preset: A loads it and leaves the list open, so you can try one after another while you play; X twice saves over it; Y renames it; L1 twice deletes it. The second line puts everything back as it was when you opened the list. The wind controller, *taken apart* and *synthesis* have a list each. A preset is the sound: the instrument or engines, all their settings and what moves them, the key and the tuning. Ports, MIDI, gates and *You play* stay as they are. They are small text files in `MUOS/application/Pneuma/presets`, to copy and share; an update leaves them alone.
+
+### Electronic instruments for a wind controller or a DM48X
+After the four wind instruments, *Instrument* has thirteen electronic ones. Each note answers to its own breath, bend and brightness, and breath changes how it sounds, not only how loud it is. Up to eight notes.
+
+| | Soft breath | Hard breath |
+|---|---|---|
+| **LIVE WIRE** | a bad contact, arcing and sputtering | overloaded, howling back at a harmonic |
+| **SWARM** | seven oscillators straying around the note | one wide unison |
+| **MAGNETS** | overtones drift and chatter | they lock to the note |
+| **PULSAR** | a slow pulse; a fifth beats three against two | twice, four, eight times as fast |
+| **SHORTWAVE** | static | it narrows until it is a tone |
+
+And eight engines of [DM48 Engine](https://github.com/sydilaxe/organelle-DM48xEngine-dev), rebuilt from the Organelle patch and measured against it, with its four main knobs: **FERAL** (raw, kicked by puffs), **VOLT** (folded saws), **HALO** (blooming tones and ringing breath), **UNDER** (subharmonics), **VELVET** (warm saws), **LYRA** (two oscillators bending each other), **DOOM** (the same into a dirty chain), **FRASIL** (a drifting choir).
+
+Each has up to four settings of its own, and keeps them as you leave them; Y puts back the usual. *Tail* is how long notes ring on (20 ms to 8 s). *Notes rub together* stirs in a warm growl between notes that are blown together; one alone never changes. *Dirt*, *Brightness*, *Breath noise*, *Vibrato* and *Space* work on all of them. Left stick across (Brick Pro): the first of its own settings.
 
 ### The mic: synthesis
 *MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of sixteen starting points, from *fold by breath* to *crushed bass*.
@@ -121,4 +139,4 @@ A few seconds after it starts, with Wi-Fi on, Pneuma asks GitHub whether there i
 To release: set the version in `src/update_app.h` and in the first line here, merge, then run the *build* workflow with `v` and that number. The package's and the folder's names must stay as they are.
 
 Install: copy `Pneuma-mustardos.muxapp` to `ARCHIVE` on SD1, then Applications > Archive Manager. Build: `pip install ziglang`, `make package`; `make -j4 test` runs the tests.
-The scale families are Amble Lite's. The west coast oscillator, folder and filter are from SP-1 Quartet's engine (MIT). HTTPS by Mbed TLS (Apache-2.0). The USB driver is Linux's (GPL-2.0, [source](https://github.com/sydilaxe/Brickio-dev/tree/main/kmod/snd-usb-audio-bk)). GPL-3.0-or-later; brickio and the input code are from the sydilaxe repositories.
+The scale families are Amble Lite's. Lyra and Doom's oscillators are after LIRA-8 by Miguel Moreno (BSD), Doom's chains after DOOM_SYNTH, Frasil after [FRASIL](https://github.com/styvesgoupil/frasil) by Styves Goupil. The west coast oscillator, folder and filter are from SP-1 Quartet's engine (MIT). HTTPS by Mbed TLS (Apache-2.0). The USB driver is Linux's (GPL-2.0, [source](https://github.com/sydilaxe/Brickio-dev/tree/main/kmod/snd-usb-audio-bk)). GPL-3.0-or-later; brickio and the input code are from the sydilaxe repositories.
