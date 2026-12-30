@@ -1,4 +1,4 @@
-# Pneuma 0.9.1
+# Pneuma 0.9.2
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; L1 goes from one to the other.
@@ -70,6 +70,8 @@ Notes and chords (up to four) with their bends, as MPE, one note or chords on on
 
 ### Audio settings
 Hold MENU: the interface for output and input, the pair of channels to use, the buffer, and how it runs (the delay, dropouts). **MORE** has a test of the round trip (with a cable from output to input), the driver, the audio mode and Wi-Fi. Choices are kept for each interface. *IN CH* is the pair the mic is on; the mix starts at *OUT CH*, and the pedal outputs follow it.
+
+If the interface leaves USB, a line across the top says so until it is back, and it is taken up again by itself. `log.txt` in the app's folder has the time, what the system said about it, what was playing and how loud it came in and went out. It is written afresh at each start: copy it before that to send it.
 
 While Pneuma runs, the sound has a processor core of its own, the processor runs at full speed, and Wi-Fi goes off once it has looked for an update; all of it is put back when you leave. `export PN_WIFI=1` in `launch.sh` keeps Wi-Fi on. The package has a newer USB audio driver for interfaces that suit it. If a run with it ends badly the next start uses the built-in one, until you choose the newer one again under MORE.
 

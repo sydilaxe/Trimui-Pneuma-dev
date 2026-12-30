@@ -23,9 +23,12 @@ build/pneuma: $(SRC) $(wildcard src/*.h src/*.inc) build/zig/libmbedtls.a
 	$(ZIG) cc $(T) -mcpu=cortex_a53 -O2 $(F) -o $@ src/main.c src/update.c vendor/brick_input.c $(B) build/zig/libmbedtls.a build/o/pn_split.o build/o/pn_midi.o build/o/pn_wind.o build/o/pn_elec.o build/o/pn_dm48.o build/o/pn_mpe.o build/o/pn_scale.o build/o/pn_grain.o build/o/pn_resyn.o build/o/pn_synth.o build/o/pn_track.o build/o/pn_bank.o build/o/pn_voc.o build/o/pn_tape.o build/o/pn_wav.o build/o/pn_fx.o build/sdl/libSDL2-2.0.so.0 -lm -lpthread -ldl -Wl,--allow-shlib-undefined -s
 FX := src/pn_fx.c src/pn_split.c src/pn_resyn.c src/pn_synth.c src/pn_grain.c src/pn_scale.c src/pn_track.c src/pn_bank.c src/pn_voc.c src/pn_tape.c
 # make -j4 test runs them side by side
-test: t-dm48 t-mpe t-midi t-app t-tune t-fx t-update
+test: t-switch t-dm48 t-mpe t-midi t-app t-tune t-fx t-update
 t-update: build/pn-host
 	python3 tests/update_test.py build/pn-host
+t-switch: build/pn-host
+	cc -O2 -w $(F) -o build/switch tests/switch.c $(filter-out src/main.c,$(SRC)) build/host/libmbedtls.a $(SDL2) -lm -lpthread -ldl
+	python3 tests/switch_test.py build/switch
 t-dm48:
 	mkdir -p build && python3 tests/dm48_test.py
 t-mpe:
@@ -39,7 +42,7 @@ t-tune:
 t-fx: build/pn-host
 	cc -O2 -g -fsanitize=address,undefined -o build/fx tests/fx.c $(FX) -lm && cc -O2 -o build/hear tests/hear.c src/pn_split.c src/pn_midi.c -lm
 	python3 tests/fx_test.py build/pn-host
-.PHONY: package test t-dm48 t-update t-mpe t-midi t-app t-tune t-fx
+.PHONY: package test t-switch t-dm48 t-update t-mpe t-midi t-app t-tune t-fx
 SDL2 ?= $(firstword $(wildcard /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0))
 build/pn-host: $(SRC) $(wildcard src/*.h src/*.inc) build/host/libmbedtls.a
 	mkdir -p build && cc -g -O2 $(F) -o $@ $(SRC) build/host/libmbedtls.a $(SDL2) -lm -lpthread -ldl

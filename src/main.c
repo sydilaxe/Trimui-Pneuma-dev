@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/klog.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -206,6 +207,19 @@ static void process_mc(const float *in, int ic, float *out, int oc, int n, int h
     for (int i = 0; i < n; i++) for (int c = 0; c < oc; c++) { float x = oc == 1 ? .5f * (b[2 * i] + b[2 * i + 1]) : c < 2 ? b[2 * i + c] : c < 6 && fe ? feed_now[src[c - 2]][i] : 0; out[i * oc + (c + op) % oc] = x > 1 ? 1 : x < -1 ? -1 : x; }
 }
 static void opened(int f, const char *d) { perf_audio_open(48000, f, d); }
+/* the interface: gone from USB, or back; and what the kernel has to say about it, for the log */
+static char usb_name[64]; static int usb_gone;
+static void kernel_says(void)
+{
+    static char b[1 << 16]; int n = klogctl(3, b, sizeof b - 1), k = 0; char *l[14]; if (n <= 0) { perf_log("KERNEL", "its messages can't be read"); return; } b[n] = 0;
+    for (char *p = strtok(b, "\n"); p; p = strtok(NULL, "\n")) if (strcasestr(p, "usb") || strcasestr(p, "hci") || strcasestr(p, "snd") || strcasestr(p, "current") || strcasestr(p, "vbus") || strcasestr(p, "axp")) l[k++ % 14] = p; for (int i = k > 14 ? k - 14 : 0; i < k; i++) perf_log("KERNEL", "%.180s", l[i % 14]);
+}
+static int usb_watch(const char *key, const char *name, int aut)      /* 1: it has just gone, 2: it is back */
+{
+    if (key[0]) { int was = usb_gone; usb_gone = 0; snprintf(usb_name, sizeof usb_name, "%.*s", (int)strcspn(name, ","), name); return was ? 2 : 0; }
+    if (!usb_name[0] || usb_gone) return 0; if (!aut) { usb_name[0] = 0; return 0; }         /* another one was chosen */
+    usb_gone = 1; return 1;
+}
 /* ------------------------------------------------------------ screen (as Switchboard's) */
 static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *tex; static uint32_t fb[W * H]; static int reset;
 static void make_screen(int r) { if (tex) SDL_DestroyTexture(tex), tex = NULL; if (r) { if (ren) SDL_DestroyRenderer(ren); ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED); if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE); } SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1"); tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, W, H) : NULL; if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE); }
@@ -325,7 +339,8 @@ static void draw_top(int mode, int y0)
     gfx_fill(0, 0, W, y0, BG); touched(0, y0); char t[96], a[40]; gfx_text(16, 8, "PNEUMA", ACC, FONT_LARGE);
     static const char *const areas[] = {"WIND CONTROLLER", "MIC"}; for (int i = 0; i < 2; i++) { int x = i ? 368 : 190, on = (mode > 0) == i; txt(x, 14, areas[i], on ? INK : 0x506065); if (!on) txt(x + (i ? 36 : 144), 14, "L1", DIM); if (on) gfx_fill(x, 33, i ? 28 : 140, 3, ACC); }
     int ph = atomic_load(&phrase_is), tp = atomic_load(&tape.state); if (!ph && tp && mode) { snprintf(t, sizeof t, tp == TP_RECORD ? "RECORDING %.1f s" : "PHRASE %.1f s", atomic_load(&tape.len) / 48000.f); txt(440, 14, t, tp == TP_RECORD ? HOT : ACC); } else if (atomic_load(&frozen)) txt(440, 14, "FROZEN", HOT); else if (mode == M_FX && ph) { snprintf(t, sizeof t, ph == PR_RECORD ? "RECORDING %.1f s" : "PHRASE %.1f s", atomic_load(&phrase_s)); txt(440, 14, t, ph == PR_RECORD ? HOT : ACC); }
-    meter(16, 44, "In", atomic_load(&m_in), ACC); if (mode == M_FX && !strcmp(here()->name, "ENV")) txt(330, 44, "Follower", DIM), gfx_fill(414, 47, 186, 12, PAN), gfx_fill(414, 47, (int)(186 * atomic_load(&fx.follow)), 12, HOT); else meter(330, 44, "Out", atomic_load(&m_out), ACC);
+    if (usb_gone) { gfx_fill(12, 40, W - 24, 24, HOT); snprintf(t, sizeof t, "%.28s has left USB. Check its cable and its power.", usb_name); txt(20, 43, t, BG); } else {
+    meter(16, 44, "In", atomic_load(&m_in), ACC); if (mode == M_FX && !strcmp(here()->name, "ENV")) txt(330, 44, "Follower", DIM), gfx_fill(414, 47, 186, 12, PAN), gfx_fill(414, 47, (int)(186 * atomic_load(&fx.follow)), 12, HOT); else meter(330, 44, "Out", atomic_load(&m_out), ACC); }
     { float x = atomic_load(&m_load); snprintf(t, sizeof t, "%d%%", (int)(x * 100)); txt(596, 14, t, x > .7f ? HOT : 0x506065); }        /* how much of its time the sound takes, at worst lately */
     if (mode) { static const char *const vn[PM_CCS] = {"loud", "breath", "bright", "throat", "jaw", "tongue"}; const int top = 68, h = 80;
         gfx_fill(16, top, 392, h, PAN); for (int i = 0; i < 64; i++) { int b = (int)(atomic_load(&h_band[i]) * (h - 18)); gfx_fill(20 + 6 * i, top + h - b, 5, b, 0x3d6d68); }
@@ -521,6 +536,15 @@ static void button(int k, int again)
 /* SELECT: a tap looks closer at a setting, held it opens the presets */
 static Uint32 sel_at; static void sel(int down) { if (down) { if (pre_open || uap_is_open()) button(BI_SELECT, 0); else sel_at = SDL_GetTicks() | 1; } else if (sel_at) sel_at = 0, button(BI_SELECT, 0); }
 static void sel_tick(void) { if (sel_at && SDL_GetTicks() - sel_at >= UAP_HOLD_MS) sel_at = 0, pre_show(); }
+/* what is playing, and how loud it comes and goes: a line at each change and every ten seconds, so that a log tells what was heard */
+static int fake_usb;             /* tests: 1 there, 2 gone */
+static void told(const UaStatus *u)
+{
+    static float in_, out_; static Uint32 at, mute; static int was[5] = {-1}, mute_said; static char t[96]; Uint32 n = SDL_GetTicks(); int m = g(P_MODE), now[5] = {m, m ? 0 : (int)g(P_MODEL), (int)g(P_ENGINE), (int)g(P_ENGINE2), atomic_load(&tape.state)}, turned = memcmp(was, now, sizeof now) != 0; float a = atomic_load(&m_in), b = atomic_load(&m_out); if (a > in_) in_ = a; if (b > out_) out_ = b;
+    int q = usb_watch(u->key_out, u->out_name, u->out_auto); if (q) { snprintf(t, sizeof t, q == 1 ? "%s has left USB" : "%s is back", usb_name); say(t); perf_log("USB", "%s, %s", t, q == 1 ? "as if unplugged. The kernel's last words on it:" : "the kernel:"); kernel_says(); all = 1; }
+    if (turned || n - at > 10000) { static const char *const tp[] = {"live", "recording a phrase", "a phrase going round"}; perf_log("PLAY", "%s: %s%s%s, %s | in %.0f dB, out %.0f dB%s", modes[m], m == M_HORN ? pw_name(g(P_MODEL)) : m == M_FX ? engines[now[2]] : "-", m == M_FX && now[3] ? " + " : "", m == M_FX && now[3] ? engines[now[3]] : "", tp[now[4]], 20 * log10f(in_ + 1e-6f), 20 * log10f(out_ + 1e-6f), turned ? " (until this change)" : ""); at = n; in_ = out_ = 0; memcpy(was, now, sizeof was); }
+    if (m == M_FX && a > .03f && b < .001f) { if (!mute) mute = n | 1; else if (n - mute > 1500 && !mute_said) mute_said = 1, perf_log("ISSUE", "sound is coming in and nothing goes out: engines %s %.2f, %s; own %.2f; notes from %d", engines[now[2]], g(layer_of(now[2]) >= 0 ? layer_of(now[2]) : P_SYNTH), engines[now[3]], g(P_OWN), (int)g(P_FROM)); } else mute = 0, mute_said = 0;
+}
 /* MENU: a tap leaves (1), held it opens the audio pop-up */
 static int menu(int down) { if (down) { uap_menu_press(SDL_GetTicks()); return 0; } return uap_menu_release(SDL_GetTicks()) == UAP_MENU_QUIT; }
 int main(int argc, char **argv)
@@ -545,8 +569,8 @@ int main(int argc, char **argv)
         { MidiEv junk[64]; while (midi_poll(junk, 64) == 64) ; } look_ports();
         int nt = ua_tick(); for (int b = 1; b <= UA_NOTE_LAST; b <<= 1) if (nt & b) { char x[96]; say(ua_note_text(b, x, sizeof x)); perf_log("AUDIO", "%s", x); }
         phrases(); if (upd_tick(SDL_GetTicks(), pop || pre_open || uap_is_open() || atomic_load(&phrase_is) == PR_RECORD || atomic_load(&tape.state) == TP_RECORD)) go_on = 0, again = RELAUNCH_STATUS;
-        { static int net = 1; if (net && upd_idle()) net = 0, ua_wifi(0); UaStatus s; ua_status(&s); atomic_store(&in_pair, s.in_pair); atomic_store(&out_pair, s.out_pair); }       /* nothing more to ask GitHub: the audio mode may turn Wi-Fi off */
-        draw(); if (script && *script && ++fr > 20 && fr % 6 == 0) { char c = *script++; if (c == '!') { char p[60]; sprintf(p, "shot%d.ppm", shot++); FILE *f = fopen(p, "wb"); if (!f) continue; fprintf(f, "P6 %d %d 255\n", W, H); for (int i = 0; i < W * H; i++) fputc(fb[i] >> 16, f), fputc(fb[i] >> 8, f), fputc(fb[i], f); fclose(f); } else { const char *ks = "udlrabxyLR[]stmf", *q = strchr(ks, c); if (c == 'm' || c == 'n') { if (menu(c == 'm')) go_on = 0; } else if (c == 's' || c == 'S' || c == 'e') { if (c != 'e') sel(1); if (c != 'S') sel(0); } else if (q) button(q - ks, 0); } }
+        { static int net = 1; if (net && upd_idle()) net = 0, ua_wifi(0); UaStatus s; ua_status(&s); if (fake_usb) snprintf(s.key_out, sizeof s.key_out, "%s", fake_usb == 1 ? "1" : ""), strcpy(s.out_name, "Test, USB Audio"), s.out_auto = 1; told(&s); atomic_store(&in_pair, s.in_pair); atomic_store(&out_pair, s.out_pair); }       /* nothing more to ask GitHub: the audio mode may turn Wi-Fi off */
+        draw(); if (script && *script && ++fr > 20 && fr % 6 == 0) { char c = *script++; if (c == '!') { char p[60]; sprintf(p, "shot%d.ppm", shot++); FILE *f = fopen(p, "wb"); if (!f) continue; fprintf(f, "P6 %d %d 255\n", W, H); for (int i = 0; i < W * H; i++) fputc(fb[i] >> 16, f), fputc(fb[i] >> 8, f), fputc(fb[i], f); fclose(f); } else { const char *ks = "udlrabxyLR[]stmf", *q = strchr(ks, c); if (c == 'U') fake_usb = fake_usb == 1 ? 2 : 1; else if (c == 'm' || c == 'n') { if (menu(c == 'm')) go_on = 0; } else if (c == 's' || c == 'S' || c == 'e') { if (c != 'e') sel(1); if (c != 'S') sel(0); } else if (q) button(q - ks, 0); } }
         present(); perf_frame((uint64_t)(SDL_GetTicks() - t0) * 1000); perf_tick(); if (dirty && SDL_GetTicks() - dirty_t > 2000) save(); Uint32 d = SDL_GetTicks() - t0; if (d < 20) SDL_Delay(20 - d); }
     if (dirty) save();
     upd_finish();

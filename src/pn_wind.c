@@ -18,13 +18,17 @@ static float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : 
 static float rnd(PwSynth *s) { s->rng = s->rng * 1664525u + 1013904223u; return (float)(int32_t)s->rng / 2147483648.f; }
 void pw_init(PwSynth *s) { memset(s, 0, sizeof *s); s->rng = 7; px_init(&s->px); pz_init(&s->z); for (int i = 0; i < 16; i++) s->tone[i] = .5f; for (int i = 0; i < PW_VOICES; i++) s->v[i].hz = 220; }
 void pw_defaults(PwParams *p) { PwParams d = {PW_REED, .5f, .25f, 0, .15f, .25f, 2, 0, 0, .8f}; *p = d; }
-void pw_off(PwSynth *s) { px_init(&s->px); pz_quiet(&s->z); for (int i = 0; i < PW_VOICES; i++) s->v[i].on = 0, s->v[i].env = 0, memset(s->v[i].d1, 0, sizeof s->v[i].d1), memset(s->v[i].d2, 0, sizeof s->v[i].d2); memset(s->fdn, 0, sizeof s->fdn); memset(s->breath, 0, sizeof s->breath); memset(s->src, 0, sizeof s->src); }
+void pw_off(PwSynth *s)
+{
+    if (!s->used) { pz_quiet(&s->z); return; } s->used = 0;        /* a third of a megabyte: only when there is something in it */
+    px_init(&s->px); pz_quiet(&s->z); for (int i = 0; i < PW_VOICES; i++) s->v[i].on = 0, s->v[i].env = 0, memset(s->v[i].d1, 0, sizeof s->v[i].d1), memset(s->v[i].d2, 0, sizeof s->v[i].d2); memset(s->fdn, 0, sizeof s->fdn); memset(s->breath, 0, sizeof s->breath); memset(s->src, 0, sizeof s->src);
+}
 static int boss(const PwSynth *s, const PwParams *P, int c) { int g = pz_master(&s->z, P->mpe, c); return g == c ? -1 : g; }
 static float bend_of(const PwSynth *s, const PwParams *P, int c) { int g = boss(s, P, c); return s->bend[c] * pz_range(&s->z, P->mpe, c, P->bend_range) + (g >= 0 ? s->bend[g] * pz_range(&s->z, P->mpe, g, P->bend_range) : 0); }
 static int slurs(const PwSynth *s, const PwParams *P, int c) { return P->mono && pz_master(&s->z, P->mpe, c) < 0 && !(P->mpe == PZ_EACH && c); }
 void pw_midi(PwSynth *s, const PwParams *P, const uint8_t *m, int n)
 {
-    int hi = m[0] & 0xf0, c = m[0] & 15; if (n < 2) return;
+    int hi = m[0] & 0xf0, c = m[0] & 15; if (n < 2) return; s->used = 1;
     if (hi == 0x90 && n > 2 && m[2]) {
         if (pz_note(&s->z, c, m[1], 1) > 0 && P->mpe == PZ_EACH) s->bend[0] = 0, s->tone[0] = .5f;       /* what channel 1 said as a hole was its own */
         s->vel[c] = m[2] / 127.f; s->key[c][m[1]] = 0; PwVoice *v = 0; int slur = slurs(s, P, c);         /* the same air column: only its length changes */
@@ -56,7 +60,7 @@ static float rd(const float *d, int w, float len)      /* third order between sa
 static float reed(float pd, float stiff) { return clampf(.7f + stiff * pd, -1, 1); }
 void pw_process(PwSynth *s, const PwParams *P, float *L, float *R, int n)
 {
-    int M = P->model < 0 || P->model >= PW_ALL ? 0 : P->model; const int X = M >= PW_MODELS; float vibd = clampf(P->vibrato + s->mod, 0, 1);
+    s->used = 1; int M = P->model < 0 || P->model >= PW_ALL ? 0 : P->model; const int X = M >= PW_MODELS; float vibd = clampf(P->vibrato + s->mod, 0, 1);
     for (int i = 0; i < n; i += 16) {
         int k = n - i < 16 ? n - i : 16; float mix[16] = {0}, xl[16] = {0}, xr[16] = {0}; PxNote pn[PW_VOICES] = {{0}}; s->vib += 5.2f * k / SR; if (s->vib > 1) s->vib -= 1; float vb = sinf(TAU * s->vib);
         for (int q = 0; q < PW_VOICES; q++) {

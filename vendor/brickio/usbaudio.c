@@ -2420,6 +2420,21 @@ int ua_tick(void)
                    "(%.1f periods)", ho, hi, ho * 1000.0 / RATE, hi * 1000.0 / RATE, (ho + hi + fr) * 1000.0 / RATE,
                    (double)(ho + hi + fr) / fr);
         }
+        /* (Pneuma's, not yet in brickio) after an interface went and came back, its input was seen to pile up, a few ms
+         * more every minute, up to 16: heard as delay. It is opened again, which puts it right: three times at most */
+        static Uint32 lag_at;
+        static int lag_n, lag_tries;
+        if (!cfg.no_input && now - lag_at >= 4000) {
+            lag_at = now;
+            if (dx_held(&ho, &hi) && hi > 2 * dx_frames() + 64) {
+                if (++lag_n >= 2 && lag_tries < 3) {
+                    lag_n = 0, lag_tries++;
+                    lg("AUDIO", "DUPLEX: %d frames (%.1f ms) of input are waiting, and stay: opened again", hi, hi * 1000.0 / RATE);
+                    reopen("the input had fallen behind");
+                    return (int)notes;
+                }
+            } else lag_n = 0;
+        }
         if (now - last_out_check > 1500) {
             if (atomic_load(&out_calls) == seen_out_calls) { notes |= UA_NOTE_REOPEN; reopen("the interface stopped"); return (int)notes; }
             seen_out_calls = atomic_load(&out_calls), last_out_check = now;

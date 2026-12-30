@@ -27,7 +27,7 @@ typedef struct {
 typedef struct { int on, note, ch, rel, quick, fresh; float hz, off_bend, d1[PW_DELAY], d2[PW_DELAY], z1, z2, dcx, dcy, ph, gph, p, last, env; int w; } PwVoice;
 typedef struct {
     PwVoice v[PW_VOICES]; PnZone z; float bend[16], breath[16], tone[16], mod, porta; int src[16]; float vel[16], key[16][128];
-    unsigned rng; float vib; Px px; float fdn[4][4096], fl[4]; int fp; int next;
+    unsigned rng; float vib; Px px; float fdn[4][4096], fl[4]; int fp; int next, used;
 } PwSynth;
 void pw_init(PwSynth *);
 void pw_defaults(PwParams *);

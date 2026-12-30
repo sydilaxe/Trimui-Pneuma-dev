@@ -70,4 +70,6 @@ r, now = go(OPEN + 'dddL' + '.L.b.mn'); ok('deleted when asked twice, and only t
 r, now = go(OPEN + 'ada' + '.b' + 'llllll'[:0] + '.mn', What_plays=2, Engine=3, Fold='0.35', **{'Fold moved by': '1 0.5', 'Mic: gate': '0.6'}); f = os.listdir('presets/synthesis') if os.path.isdir('presets/synthesis') else []; t = open('presets/synthesis/' + f[0]).read() if f else ''
 ok('a mic sound keeps what moves its settings, in a folder of its own', f == ['POLYPHONIC-SYNTH-1.txt'] and 'Fold=0.35\n' in t and 'Fold moved by=1 0.5\n' in t and 'Mic: gate' not in t, str((f, t[:200])))
 r, now = go(OPEN + 'dda.b.mn', What_plays=2, Engine=1, Fold=0); ok('and comes back with them', now.get('Fold') == '0.35' and now.get('Fold moved by') == '1 0.5' and now['Engine'] == '3', str((now.get('Fold'), now.get('Fold moved by'), now['Engine'])))
+env['PN_SOUND'] = 'mic.f32'; r, now = go('.U...U..!..U..!..mn', What_plays=2); l = open('log', errors='replace').read(); band = lambda i: np.frombuffer(open('shot%d.ppm' % i, 'rb').read()[-640 * 480 * 3:], 'u1').reshape(480, 640, 3)[42:62, 14:18].mean((0, 1))
+ok('an interface that goes is told on the screen and in the log, and so is its return', r == 0 and 'has left USB' in l and 'is back' in l and band(0)[0] > 200 and band(1)[0] < 60 and 'PLAY' in l, str((r, band(0), band(1))))
 sys.exit(fails)
