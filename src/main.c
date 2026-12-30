@@ -211,12 +211,23 @@ static void opened(int f, const char *d) { perf_audio_open(48000, f, d); }
 static char usb_name[64]; static int usb_gone;
 static void kernel_says(void)
 {
-    static char b[1 << 16]; int n = klogctl(3, b, sizeof b - 1), k = 0; char *l[14]; if (n <= 0) { perf_log("KERNEL", "its messages can't be read"); return; } b[n] = 0;
-    for (char *p = strtok(b, "\n"); p; p = strtok(NULL, "\n")) if (strcasestr(p, "usb") || strcasestr(p, "hci") || strcasestr(p, "snd") || strcasestr(p, "current") || strcasestr(p, "vbus") || strcasestr(p, "axp")) l[k++ % 14] = p; for (int i = k > 14 ? k - 14 : 0; i < k; i++) perf_log("KERNEL", "%.180s", l[i % 14]);
+    static char b[1 << 16]; int n = klogctl(3, b, sizeof b - 1), k = 0; char *l[40]; static const char *const of[] = {"usb", "hci", "snd", "current", "vbus", "axp", "otg", "typec", "type-c", "charg"}; if (n <= 0) { perf_log("KERNEL", "its messages can't be read"); return; } b[n] = 0;
+    for (char *p = strtok(b, "\n"); p; p = strtok(NULL, "\n")) for (int i = 0; i < 10; i++) if (strcasestr(p, of[i])) { l[k++ % 40] = p; break; }
+    for (int i = k > 40 ? k - 40 : 0; i < k; i++) perf_log("KERNEL", "%.180s", l[i % 40]);
 }
-static int usb_watch(const char *key, const char *name, int aut)      /* 1: it has just gone, 2: it is back */
+/* where each USB sound card is plugged in: "1-1" is a port of the Brick's own, "1-1.2" one of a hub in it */
+static void usb_where(void)
 {
-    if (key[0]) { int was = usb_gone; usb_gone = 0; snprintf(usb_name, sizeof usb_name, "%.*s", (int)strcspn(name, ","), name); return was ? 2 : 0; }
+    for (int c = 0; c < 8; c++) {
+        char p[64], at[PATH_MAX], q[PATH_MAX + 32], v[3][24] = {"?", "?", "?"}; static const char *const f[3] = {"speed", "bMaxPower", "bmAttributes"}; snprintf(p, sizeof p, "/sys/class/sound/card%d/device", c); if (!realpath(p, at) || !strstr(at, "/usb")) continue;
+        char *e = strrchr(at, '/'); if (e && strchr(e, ':')) *e = 0; e = strrchr(at, '/'); if (!e) continue;
+        for (int i = 0; i < 3; i++) { snprintf(q, sizeof q, "%s/%s", at, f[i]); FILE *h = fopen(q, "r"); if (h) { if (fscanf(h, "%23s", v[i]) != 1) strcpy(v[i], "?"); fclose(h); } }
+        perf_log("USB", "card %d is at %s (%s), %s Mbit/s, asks for %s, attributes %s", c, e + 1, strchr(e, '.') ? "through a hub" : "straight into the Brick", v[0], v[1], v[2]);
+    }
+}
+static int usb_watch(const char *key, const char *name, int aut)      /* 1: it has just gone, 2: it is back, 3: there for the first time */
+{
+    if (key[0]) { int was = usb_gone, first = !usb_name[0]; usb_gone = 0; snprintf(usb_name, sizeof usb_name, "%.*s", (int)strcspn(name, ","), name); return was ? 2 : first ? 3 : 0; }
     if (!usb_name[0] || usb_gone) return 0; if (!aut) { usb_name[0] = 0; return 0; }         /* another one was chosen */
     usb_gone = 1; return 1;
 }
@@ -541,7 +552,7 @@ static int fake_usb;             /* tests: 1 there, 2 gone */
 static void told(const UaStatus *u)
 {
     static float in_, out_; static Uint32 at, mute; static int was[5] = {-1}, mute_said; static char t[96]; Uint32 n = SDL_GetTicks(); int m = g(P_MODE), now[5] = {m, m ? 0 : (int)g(P_MODEL), (int)g(P_ENGINE), (int)g(P_ENGINE2), atomic_load(&tape.state)}, turned = memcmp(was, now, sizeof now) != 0; float a = atomic_load(&m_in), b = atomic_load(&m_out); if (a > in_) in_ = a; if (b > out_) out_ = b;
-    int q = usb_watch(u->key_out, u->out_name, u->out_auto); if (q) { snprintf(t, sizeof t, q == 1 ? "%s has left USB" : "%s is back", usb_name); say(t); perf_log("USB", "%s, %s", t, q == 1 ? "as if unplugged. The kernel's last words on it:" : "the kernel:"); kernel_says(); all = 1; }
+    int q = usb_watch(u->key_out, u->out_name, u->out_auto); if (q >= 2) usb_where(); if (q == 1 || q == 2) { snprintf(t, sizeof t, q == 1 ? "%s has left USB" : "%s is back", usb_name); say(t); perf_log("USB", "%s, %s", t, q == 1 ? "as if unplugged. The kernel's last words on it:" : "the kernel:"); kernel_says(); all = 1; }
     if (turned || n - at > 10000) { static const char *const tp[] = {"live", "recording a phrase", "a phrase going round"}; perf_log("PLAY", "%s: %s%s%s, %s | in %.0f dB, out %.0f dB%s", modes[m], m == M_HORN ? pw_name(g(P_MODEL)) : m == M_FX ? engines[now[2]] : "-", m == M_FX && now[3] ? " + " : "", m == M_FX && now[3] ? engines[now[3]] : "", tp[now[4]], 20 * log10f(in_ + 1e-6f), 20 * log10f(out_ + 1e-6f), turned ? " (until this change)" : ""); at = n; in_ = out_ = 0; memcpy(was, now, sizeof was); }
     if (m == M_FX && a > .03f && b < .001f) { if (!mute) mute = n | 1; else if (n - mute > 1500 && !mute_said) mute_said = 1, perf_log("ISSUE", "sound is coming in and nothing goes out: engines %s %.2f, %s; own %.2f; notes from %d", engines[now[2]], g(layer_of(now[2]) >= 0 ? layer_of(now[2]) : P_SYNTH), engines[now[3]], g(P_OWN), (int)g(P_FROM)); } else mute = 0, mute_said = 0;
 }
