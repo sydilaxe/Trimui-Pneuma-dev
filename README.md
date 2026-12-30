@@ -1,4 +1,4 @@
-# Pneuma 0.11.0
+# Pneuma 0.13.0
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -8,12 +8,12 @@ Two areas; R1 goes from one to the other.
 | **MPE / WIND** | One engine or two, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
 | **MIC** | A synthesis effect driven by an acoustic sound (a harmonica, a wind, a voice, a field recording), and MIDI from what it hears |
 
-Each area opens on **icons**, one for each page: MIX, GRAINS, FILTER and so on. Which there are goes by the engines chosen, never more than eleven; a second engine adds its own, in violet, and ROUTING. The buttons are those of [BrickIO's standard](https://github.com/sydilaxe/brickio-dev/blob/main/docs/controls.md):
+Each area opens on **icons**, one for each page: MIX, GRAINS, FILTER and so on. Which there are goes by the engines chosen, never more than twelve; a second engine adds its own, in violet, and ROUTING. The buttons are those of [BrickIO's standard](https://github.com/sydilaxe/brickio-dev/blob/main/docs/controls.md):
 
 | | |
 |---|---|
 | **Arrows** | move: among the icons, and in a page along its upright sliders. Past the side is the next page |
-| **A** | selects: opens a page, then the details of a setting: what it does and, in the synthesis, what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave, the envelope follower or an LFO; *How far*) |
+| **A** | selects: opens a page, then the details of a setting: what it does and, in the synthesis, what moves it (*Moved by*: loudness, breath, brightness, the middle's brightness, the two formants, S sounds, voiced or not, the note, hollowness, roughness, a slow wave, the envelope follower or an LFO; *How far*) |
 | **X / B** | change a value up / down. Held, they go on, and faster. With **L2** held: fine steps. With **R2**: big ones |
 | **L2 + Y** | puts back the usual value. Y by itself does nothing |
 | **F1** or **F2** | a phrase: record, play round, live again |
@@ -105,11 +105,28 @@ Each has up to four settings of its own, and keeps them as you leave them; L2 + 
 - **Calibrate**: A, then follow it: be quiet, play your loudest, then your lowest and your highest note. It sets *Mic trim*, *Gate*, *Lowest note* and *Highest note*, which you can also set yourself.
 - *Steadiness*: up if notes jump; each step waits some 11 ms longer for a new one. *Sensitivity*: up for a faint, breathy or rough sound, down if noise has notes. *Formant speed*: how readily the red lines, and what they move, follow.
 
+### What it hears
+The meters beside the spectrum. Each can move any setting of the synthesis (**A** on the setting, then *Moved by*), and most go out as MIDI:
+
+| | What it is |
+|---|---|
+| **loud** | how loud, -48 to -6 dB |
+| **breath** | how much is noise and not tone. The room's own noise, learned while you don't play, is left out |
+| **bright** | how far the overtones reach for that note, against how far yours have reached: it goes by the tone, not by the note. It takes half a minute or so of playing to know you. A sound with no note: where the middle of it is, 300 Hz to 8 kHz |
+| **middle** | the brightness between 350 and 3200 Hz |
+| **jaw**, **tongue** | the first two formants, of a voice. They pale where they can't be told (a high note), and over about 400 Hz they stay where they were |
+| **S** | s, sh, z, a hat, a scrape: hiss that comes suddenly, within 15 ms. The overtones of a reed or a string aren't hiss |
+| **voiced** | whether there is a voice or a note under it |
+
+*VOICE* has: **Hear S sounds** (how readily; 0 is off), **S softer** (for the engines; your original sound keeps them) and **S in the vocoder** (noise for each s, so that words come through). Notes stop for an s, and resynthesis lets it through as it is.
+
+*NOTES*, **You play**: *didgeridoo, low drones* listens down to 45 Hz, and so does a *Lowest note* under C#2. The others stop at 70 Hz, where mains hum can't be taken for a note.
+
 ### The mic: taken apart
 Tone and breath on their own, body size, a replacement sound that follows notes, chords and bends, freeze, a hall for the breath alone. It comes 64 ms late: hear yourself straight from the interface.
 
 ### MIDI from the mic
-Notes and chords (up to four) with their bends, as MPE, one note or chords on one channel, and six CCs for the whole sound, each on any number or off: loudness 11, breath noise 2, brightness 74, throat 71, first formant (jaw) 16, second formant (tongue) 17. Formants are found best in a low voice, under about A3; higher up the harmonics are too far apart to show them, so they move slowly there, and their red lines fade.
+Notes and chords (up to four) with their bends, as MPE, one note or chords on one channel, and seven CCs for the whole sound, each on any number or off: loudness 11, breath noise 2, brightness 74, the middle's brightness 71, first formant (jaw) 16, second formant (tongue) 17, S sounds 18. Formants are found best in a low voice, under about A3; higher up the harmonics are too far apart to show them, so they move slowly there, then stay, and their red lines fade.
 
 ### Korg nanoKONTROL Studio and nanoKEY Studio
 Plug one in and its knobs and sliders have the settings that matter, with the controller numbers it came with; nothing to set up. The foot of the screen names each as it moves. A knob takes a setting up only from where it stands, so nothing jumps: if they are apart, it says which way to turn. What they send isn't played, and doesn't go on to other ports.

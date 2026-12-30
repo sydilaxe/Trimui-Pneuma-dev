@@ -4,6 +4,7 @@
 #pragma once
 #include "pn_bank.h"
 #include "pn_grain.h"
+#include "pn_hiss.h"
 #include "pn_filt.h"
 #include "pn_oct.h"
 #include "pn_resyn.h"
@@ -36,6 +37,7 @@ typedef struct {
     float lo, hi;                      /* the instrument's lowest and highest note, Hz; 0: any */
     unsigned struck;                   /* for FX_PLAYED: the notes (bits) just begun */
     float wave;                        /* the slow wave, Hz */
+    float ready, soft, sing;           /* s sounds: how readily they are heard (0: not), how much softer they are for the engines, how much of them is noise in the vocoder */
     float sens, up, down;              /* the envelope follower: 0..1; its slew each way, 0..1 (py_rise; fx_slow) */
     int   nplay; float play[PY_VOICES], vol[PY_VOICES];        /* the notes, for FX_PLAYED and FX_DRONE */
 } FxParams;
@@ -45,6 +47,7 @@ typedef struct {
     FxNews news[3]; int back, front; atomic_int mid;                  /* handed over without waiting */
     PrRender rr; Py py; Pv pv; Pg pg; Po po, deep; Pl pl; Pt pt; Pb pb; int seen, twos, chord, unsure, alone; float gain, lv[4], mouth[2], beat, env, ea, eb, em, ed; int step, near[PY_VOICES]; unsigned rng;       /* the audio thread's */
     struct { int route; float open, e[2], m[2][2], d, amt, plain, line[2][2][512], back[2], iv[2], bal, oct, filt; unsigned at; Pv pv; } x;                                 /* the routing */
+    Ph ph; float br; _Atomic float sib, mute;       /* s sounds: how much of what comes in; and no voice under them */
     atomic_int fed; float alt[8192];        /* fed: the resynthesis is made from the other engine; its sound, by the same count as the mic's. The listening is given it, FX_LATE behind, so that it is all there */
     float peak, low, was, hold, growl, said, slid; int quick, tongue; atomic_uint hits; _Atomic float hist[64], follow, top, hz, bright, loud, last, hollow, rough, slow; atomic_int many; _Atomic float note[PN_VOICES], vol[PN_VOICES]; atomic_uint at;          /* the fast note, every 256 samples; last: the last there was */
 } Fx;
@@ -54,6 +57,7 @@ int  fx_now(Fx *, int route);                                         /* the rou
 void fx_join(Fx *, const FxParams *, int route, const float *you, float A[2][64], float B[2][64], float *l, float *r, int n);       /* n up to 64: what comes of the two; over l and r */
 float fx_slow(float);                  /* 0..1 to seconds: at once, or 5 ms to 5 s */
 void fx_init(Fx *);
+int  fx_hiss(Fx *, const FxParams *, const float *in, float *top, int n);        /* the audio thread, n up to 64: listens for an s. 1: nothing else is there. fx_play does it by itself */
 void fx_quiet(Fx *);                                                  /* the audio thread */
 void fx_listen(Fx *, const FxParams *, const Pn *, unsigned at);      /* after each frame of pn_process; at: samples taken in until then, as counted by fx_play */
 void fx_play(Fx *, const FxParams *, const float *in, float *L, float *R, float *const *feed /* [FX_FEEDS], or 0 */, int n);      /* n up to 4096; adds */

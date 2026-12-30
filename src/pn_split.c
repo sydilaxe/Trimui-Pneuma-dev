@@ -5,9 +5,6 @@
 #define NB (PN_N/2+1)
 #define MAXPK 80
 #define PNEAR 5.5f
-#ifndef STAND
-#define STAND 4.f
-#endif
 #define NDL 8
 #define DLEN 8192
 #define LB 426                   /* 5 kHz, in bins of the pitch window: where formants are looked for */
@@ -28,7 +25,7 @@ struct Pn {
     unsigned rng;int reptail;
     /* breath hall */
     float dl[NDL][DLEN]; int dp; float lp[NDL];
-    PnHeard heard; float bright,throat,airy;
+    PnHeard heard; float bright,throat,airy,room[430],fx_,fy,fxx,fxy,fr2;int wait,noise,bare,known;
     float nfl[PN_WINDOW/2+1];
     float fm[2],fr[2][7],fsure,lcos[2*LB],oct[430];unsigned fat[2];
     float pmag[PN_WINDOW/2+1],psm[PN_WINDOW/2+1];
@@ -64,8 +61,25 @@ void pn_init(Pn*s){
     for(int i=0;i<2*LB;i++)s->lcos[i]=cosf(PI*i/LB);
     for(int k=1;k<430;k++)s->oct[k]=log2f(k*(float)PN_RATE/PN_N);
     s->fm[0]=500;s->fm[1]=1500;
+    s->fx_=.9f;s->fy=1.1f;s->fxx=.4f;s->fxy=-.2f;s->fr2=.2f;
 }
-/* the notes behind a set of partials (pa is used up): the best-supported fundamental, again and again */
+/* a note on another's overtone, an octave or a twelfth over it. From all the first four of its overtones, and from all but the strongest: how far (a logarithm)
+ * they have to stand over what the other notes would have there by themselves; the first and the second of them, at least this; none counts for more than the cap */
+#define LIFT .55f
+#define FIRST .25f
+#define SECOND .25f
+#define CAP 1.2f
+#define LEAST .012f                    /* of the loudest: what can't be seen is taken to be this */
+static float near_(const float*pf,const float*p,int np,float t,float w,float least){float x=least;for(int k=0;k<np;k++)if(fabsf(pf[k]-t)<w&&p[k]>x)x=p[k];return x;}
+/* by how many times (a logarithm) the overtones of a note at u stand over what the notes there would have at those places by themselves: that is reckoned
+ * from their overtones on either side. All of the first four together: one loud overtone alone isn't a note */
+static float lifted(const float*pf,const float*p,int np,const float*nf,int nn,int skip,float u,float top){
+    float sum=0,most=-9;int n=0;for(int o=1;o<=4;o++){const float t=u*o,lo=top*LEAST;if(t>4700)break;float e=lo*lo,m=near_(pf,p,np,t,t*.018f,lo);
+        for(int v=0;v<nn;v++){if(v==skip)continue;const float f=nf[v],k=t/f;const int h=(int)(k+.5f);if(h<1||fabsf(k-h)>h*.018f)continue;const float w=f*h*.018f<f*.2f?f*h*.018f:f*.2f;
+            float x=h==1?m:sqrtf(near_(pf,p,np,f*(h-1),w,lo)*(f*(h+1)<4900?near_(pf,p,np,f*(h+1),w,lo):near_(pf,p,np,f*(h-1),w,lo)));e+=x*x;}
+        float r=.5f*logf(m*m/e);if((o==1&&r<FIRST)||(o==2&&r<SECOND))return 0;if(r>CAP)r=CAP;sum+=r;n++;if(r>most)most=r;}
+    return n<2?0:n>2&&(sum-most)/(n-1)<.5f?0:sum/n;
+}
 int pn_pick(const float*pf,float*pa,int np,float*nf,float*na){
     float p0[MAXPK],top=0,first=0;int nn=0;if(np>MAXPK)np=MAXPK;memcpy(p0,pa,np*sizeof(float));for(int i=0;i<np;i++)if(pa[i]>top)top=pa[i];
     while(nn<PN_VOICES){
@@ -76,7 +90,7 @@ int pn_pick(const float*pf,float*pa,int np,float*nf,float*na){
             for(int h=1;h<=8;h++){float t=pf[i]*h;if(t>5900)break;float w=1.f/(float)h;wsum+=w;
                 float b=0;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f&&pa[j]>b)b=pa[j];
                 if(b>0){sc+=w*sqrtf(b);got+=w;}}
-            sc*=.4f+.6f*got/wsum;
+            {const float g=got/wsum;sc*=.4f+.6f*g;}
             sc*=sqrtf(sqrtf(pa[i]/top));
             if(sc>best){best=sc;bf=pf[i];bi=i;}
         }
@@ -87,11 +101,11 @@ int pn_pick(const float*pf,float*pa,int np,float*nf,float*na){
         for(int h=1;h<=14;h++){float t=bf*h;for(int j=0;j<np;j++)if(fabsf(pf[j]-t)<t*.018f){
             float take=h==1?pa[j]:a0*1.5f; pa[j]=pa[j]>take?pa[j]-take:0;}}
     }
-    /* a note at a whole multiple of another is most often that one's overtone (a reed's third can be louder than its first): it is
-     * believed only if it and the one an octave over it both stand well above the overtones on either side */
-    for(int i=0;i<nn;i++)for(int j=0;j<nn;j++){float q=nf[i]/nf[j];int h=(int)(q+.5f);if(i==j||h<2||h>8||fabsf(q-h)>h*.012f)continue;int real=1;
-        for(int o=1;o<=2&&real;o++){float x[3];for(int z=0;z<3;z++){float t=nf[j]*(h*o+z-1);x[z]=top*.004f;for(int k=0;k<np;k++)if(fabsf(pf[k]-t)<nf[j]*.2f&&p0[k]>x[z])x[z]=p0[k];}real=x[1]>STAND*sqrtf(x[0]*x[2]);}
-        if(!real){for(int k=i;k<nn-1;k++)nf[k]=nf[k+1],na[k]=na[k+1];nn--;i--;break;}}
+    /* a note at a whole multiple of another is most often that one's overtone: believed only if it lifts what it shares. And where one was hidden so, it is added */
+    for(int i=0;i<nn;i++)for(int j=0;j<nn;j++){float q=nf[i]/nf[j];int h=(int)(q+.5f);if(i==j||h<2||h>8||fabsf(q-h)>h*.012f)continue;
+        if(lifted(pf,p0,np,nf,nn,i,nf[i],top)<LIFT){for(int k=i;k<nn-1;k++)nf[k]=nf[k+1],na[k]=na[k+1];nn--;i--;break;}}
+    for(int j=0,had=nn;j<had;j++)for(int q=2;q<=4&&nn<PN_VOICES;q++){const float f=nf[j]*q;int k=0;for(;k<nn;k++)if(fabsf(nf[k]/f-1)<.03f)break;if(k<nn||f>2200)continue;if(q==4){for(k=0;k<nn;k++)if(fabsf(nf[k]/(nf[j]*2)-1)<.03f)break;if(k<nn)continue;}
+        if(lifted(pf,p0,np,nf,nn,-1,f,top)>LIFT){float best=0,at=f;for(k=0;k<np;k++)if(fabsf(pf[k]-f)<f*.018f&&p0[k]>best)best=p0[k],at=pf[k];nf[nn]=at;na[nn++]=best;}}
     return nn;
 }
 /* ---- which notes: peaks, then the best-supported fundamental again and again ---- */
@@ -124,9 +138,10 @@ static void notes(Pn*s,float level){
     for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0)s->tamp[v]=sqrtf(s->tamp[v]/t);
 }
 /* ---- formants: the outline over the partials, an all-pole fit to it, and the fit's first two peaks ---- */
-static void formants(Pn*s,float ease){
+static void formants(Pn*s,float ease,float note){
     float p[LB+1],f0=0;int nv=0;static const float bin=(float)PN_RATE/PN_WINDOW;
     for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0){nv++;if(!f0||s->tf[v]<f0)f0=s->tf[v];}
+    if(note>0)f0=note,nv=1;
     if(!nv)return;
     if(nv==1){                                            /* one note: its partials joined up, so that the gaps between them aren't seen */
         float lk=0,ll=0;int k=0;
@@ -143,9 +158,10 @@ static void formants(Pn*s,float ease){
     for(int k=10;k<300&&n<6;k++){float re=1,im=0;for(int j=1,q=k;j<=LO;j++){re+=a[j]*s->lcos[q];im+=a[j]*s->lcos[q+LB/2<2*LB?q+LB/2:q-3*LB/2];q+=k;if(q>=2*LB)q-=2*LB;}
         float y=re*re+im*im;if(k>11&&y1<y0&&y1<=y){float d=.5f*(y0-y)/(y0-2*y1+y+1e-20f);pk[n++]=(k-1+d)*bin;}y0=y1;y1=y;}
     float f1=0,f2=0;for(int i=0;i<n;i++)if(!f1&&pk[i]>200&&pk[i]<1050)f1=pk[i];else if(f1&&!f2&&pk[i]>550)f2=pk[i];
+    int lost=f1>600&&f2>2200;if(lost)f2=0;                 /* no mouth is so: the second one is hidden in the first */
     /* the harmonics of a high note are too far apart to show where a formant is: the fit then hops from one to the next. So the higher the note,
      * the longer it has to say so; and a single frame, or a small wobble, never moves it */
-    float hi=clampf(log2f(f0/200)/1.4f,0,1),rate=.4f*powf(.06f,hi);if(nv>1)rate*=.4f;rate*=ease;if(rate>.8f)rate=.8f;s->fsure+=(1-hi-s->fsure)*.1f;
+    float hi=clampf(log2f(f0/200)/1.4f,0,1),rate=.4f*powf(.06f,hi);if(nv>1)rate*=.4f;rate*=ease;if(rate>.8f)rate=.8f;s->fsure+=((hi>.6f?0:1-hi)*(lost?.4f:1)-s->fsure)*.1f;if(hi>.75f)return;       /* over 400 Hz there is nothing to go by: they stay */
     for(int q=0;q<2;q++){float f=q?f2:f1;if(!f)continue;s->fr[q][s->fat[q]++%7]=f;int c=s->fat[q]<7?s->fat[q]:7;float t[7];for(int i=0;i<c;i++){int j=i;for(;j>0&&t[j-1]>s->fr[q][i];j--)t[j]=t[j-1];t[j]=s->fr[q][i];}
         float d=log2f(t[c/2]/s->fm[q]),dead=.02f+.06f*hi;d=d>dead?d-dead:d<-dead?d+dead:0;d*=rate;s->fm[q]*=powf(2,clampf(d,-.08f*ease,.08f*ease));}
 }
@@ -183,6 +199,7 @@ static void frame(Pn*s,const PnParams*P){
     lev=sqrtf(lev/PN_HOP);
     float gt=P->gate<=0||lev>P->gate?1:lev<P->gate*.6f?0:s->gateg;s->gateg+=(gt-s->gateg)*(gt>s->gateg?.6f:.15f);
     notes(s,lev);
+    s->noise=P->mute||P->hiss>.7f?s->noise+1:0;s->wait=s->noise>33?0:s->noise?4:s->wait>0?s->wait-1:0;      /* until it has left the window. Longer than 350 ms isn't an s, but the sound itself */
     memmove(s->srcring,s->srcring+PN_HOP,(PN_N-PN_HOP)*sizeof(float));if(P->listen)memset(s->srcring+PN_N-PN_HOP,0,PN_HOP*sizeof(float));else source(s,P,s->srcring+PN_N-PN_HOP);
     C*a=s->a;static _Thread_local C X[NB],S[NB];static _Thread_local float m[NB],fl[NB],tone[NB],br[NB],e[NB],es[NB],sm[NB];
     /* input and source in one transform: the real part and the imaginary part */
@@ -211,15 +228,19 @@ static void frame(Pn*s,const PnParams*P){
     for(int k=0;k<all;k++){float g=t[k];if(k>0&&t[k-1]*.9f>g)g=t[k-1]*.9f;if(k<NB-1&&t[k+1]*.9f>g)g=t[k+1]*.9f;
         float under=fl[k]/(m[k]+1e-9f);if(under>1)under=1;             /* the breath beneath a partial stays breath */
         float b=1-g+g*under;br[k]=b;tone[k]=sqrtf(clampf(1-b*b,0,1));}
-    {   float pt0=0,pb=0,num=0,den=0,mx=0,tn=0,td=0;
-        for(int k=3;k<430;k++){float p=m[k]*m[k],b=br[k]*br[k]*p;pb+=b;pt0+=p-b;float hz=k*(float)PN_RATE/PN_N,o=s->oct[k];num+=(p-b)*o;den+=p-b;
+    {   float pt0=0,pb=0,num=0,den=0,mx=0,tn=0,td=0,an=0,ad=1e-12f;
+        for(int k=3;k<430;k++){float p=m[k]*m[k],b=br[k]*br[k]*p;if(s->gateg<.05f)s->room[k]+=(p-s->room[k])*.03f;{float q=2*s->room[k];pb+=b>q?b-q:0;}pt0+=p-b;float hz=k*(float)PN_RATE/PN_N,o=s->oct[k];num+=(p-b)*o;den+=p-b;an+=p*o;ad+=p;
             if(hz>350&&hz<3200){float w=(p-b)*hz*hz;tn+=w*o;td+=w;}}
-        (void)mx;float f0=0;for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0&&(f0==0||s->tf[v]<f0))f0=s->tf[v];
-        float br0=f0>0&&den>0?clampf((num/den-log2f(f0))/3.f,0,1):s->bright;      /* octaves of overtones above the lowest note */
+        (void)mx;float f0=0;for(int v=0;v<PN_VOICES;v++)if(s->tamp[v]>0&&(f0==0||s->tf[v]<f0))f0=s->tf[v];if(P->note>0)f0=P->note;
+        /* octaves of overtones above the lowest note: fewer for a higher one, by as much as this player's have been, and against how far theirs go up and down.
+         * What is usual is learned in the first seconds of playing, and goes on being learned, slower */
+        const int tune=f0>0&&s->airy<.75f;s->bare=tune||s->gateg<.5f?0:s->bare+1;float br0=s->bare>8&&!s->wait?clampf((an/ad-8.2f)/4.7f,0,1):s->bright;      /* with no note for a while: where the middle of it all is, 300 Hz to 8 kHz */
+        if(tune&&den>0&&s->gateg>.5f&&!s->wait){float x=log2f(f0/110),y=num/den-log2f(f0),w=s->known<1600?1.f/(s->known+++80):.0006f,dx=x-s->fx_,dy=y-s->fy,a=clampf((s->fxy-.05f)/(s->fxx+.1f),-1.1f,.1f),e=dy-a*dx;
+            br0=clampf(.5f+e/(3.2f*sqrtf(s->fr2)),0,1);s->fx_+=dx*w;s->fy+=dy*w;s->fxx+=(dx*dx-s->fxx)*w;s->fxy+=(dx*dy-s->fxy)*w;e*=e;if(e>4*s->fr2)e=4*s->fr2;s->fr2+=(e-s->fr2)*w;s->fr2=clampf(s->fr2,.01f,.5f);}
         float th=td>0?clampf((tn/td-log2f(400))/2.8f,0,1):s->throat,ai=sqrtf(pb/(pb+pt0+1e-9f));
-        s->bright+=(br0-s->bright)*.35f;s->throat+=(th-s->throat)*.35f;s->airy+=(ai-s->airy)*.35f;formants(s,P->marks>0?P->marks:1);
-        PnHeard*h=&s->heard;h->n=0;h->level=s->gateg>.5f?lev:0;h->bright=s->bright;h->throat=s->throat;h->air=s->airy;h->form[0]=s->fm[0];h->form[1]=s->fm[1];h->sure=s->fsure;h->frame++;
-        for(int v=0;v<PN_VOICES;v++){h->hz[v]=s->tamp[v]>0&&h->level>0?s->tf[v]:0;h->amp[v]=s->tamp[v];h->n+=h->hz[v]>0;}
+        s->bright+=(br0-s->bright)*.35f;if(!s->wait)s->throat+=(th-s->throat)*.35f;s->airy+=(ai-s->airy)*.35f;if(!s->wait)formants(s,P->marks>0?P->marks:1,P->note);
+        PnHeard*h=&s->heard;h->n=0;h->level=s->gateg>.5f?lev:0;h->bright=s->bright;h->throat=s->throat;h->air=s->airy;h->form[0]=s->fm[0];h->form[1]=s->fm[1];h->sure=s->fsure;h->hiss=P->hiss;h->frame++;
+        for(int v=0;v<PN_VOICES;v++){h->hz[v]=s->tamp[v]>0&&h->level>0&&!P->mute?s->tf[v]:0;h->amp[v]=s->tamp[v];h->n+=h->hz[v]>0;}
     }
     if(P->listen){memset(s->out,0,sizeof s->out);memset(s->fd,0,sizeof s->fd);return;}
     /* tone: own sound, reshaped, against the source wearing its outline */

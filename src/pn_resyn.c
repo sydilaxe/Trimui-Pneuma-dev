@@ -58,7 +58,7 @@ void pr_analyse(Pr *s, const PrParams *P, const Pn *in, float hz, float hz_now, 
     memcpy(r->hz, h->hz, sizeof r->hz); memcpy(r->amp, h->amp, sizeof r->amp); if (hz >= 0) { memset(r->hz, 0, sizeof r->hz); r->hz[0] = hz; r->amp[0] = 1; } r->f0 = 0; for (int i = 0; i < PN_VOICES; i++) if (r->hz[i] > 0 && (!r->f0 || r->hz[i] < r->f0)) r->f0 = r->hz[i];
     if (s->state == PR_RECORD) { if (s->len < PR_FRAMES) s->fr[s->len++] = *r; if (s->len == PR_FRAMES) pr_next(s); }
     if (!P->freeze) { if (s->state == PR_PHRASE) { s->now = s->fr[(int)s->pos]; s->pos += clampf(P->speed, -4, 4); while (s->pos >= s->len) s->pos -= s->len; while (s->pos < 0) s->pos += s->len; if (s->pos >= s->len) s->pos = 0; } else {      /* at the start of a note, and as it dies, the window is mostly something else: meanwhile the last whole moment's partials are kept, moved to the new one's pitch */
-            keepit = hz >= 0 && P->blur <= 0 && s->now.f0 > 0 && (!r->n || r->rms < .6f * h->level || h->level < .4f * r->rms); if (!keepit) s->now = *r; } }
+            keepit = !P->hiss && hz >= 0 && P->blur <= 0 && s->now.f0 > 0 && (!r->n || r->rms < .6f * h->level || h->level < .4f * r->rms); if (!keepit) s->now = *r; } }
     r = &s->now; if (r->f0 > 0) s->root = r->f0;
     float e[ENV], keep = P->blur <= 0 ? 0 : powf(P->blur, .15f) * .995f, any = 0; outline(r, e);
     for (int v = 0; v < PR_VOICES; v++) {
