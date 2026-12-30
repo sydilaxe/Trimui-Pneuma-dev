@@ -42,6 +42,18 @@
 #ifndef BITS
 #define BITS .2f                       /* how many more signs may differ than at the best: at this, the notes are the same as if every lag were summed */
 #endif
+#define KEEP .3f                       /* how unclear the note that is there may get and still be it; a new one, .16 */
+#define KNEAR .06f                     /* and how much less clear than the clearest */
+#define GOFF .6f                       /* and how far under the gate */
+#define CLEAR .03f                     /* a new note this clear needs a look less */
+#define AGAIN 32                       /* an octave over it: four for each time it is said, once off for each time it isn't, until this */
+#define STILL .05f
+#define FADE .6f                       /* the sound this far under what it just was: dying away */
+#define LAST 80                        /* looks more an octave has to last then */
+/* the note under a loud third harmonic: over how many of its periods it is looked for; how strong it has to be, beside the harmonic, by power; and beside what is next to it */
+#define UW 4
+#define UMIN .003f
+#define UPK 3
 #define LTOP 268                       /* 45 Hz, for one who plays that low; for the others 172, 70 Hz, where mains hum is under it all */
 /* one sample in four is enough, once nothing is left over 6 kHz: what is there would come back as low notes that nobody plays */
 #define TAPS 32
@@ -51,21 +63,29 @@ void pt_start(Pt *s) { memset(s, 0, sizeof *s); float sum = 0; for (int i = 0; i
 static char dbg[600];
 #endif
 static int multiple(float q) { float k = rintf(q); return k >= 2 && fabsf(q - k) < .035f * k; }
+/* how much of x there is at f (per sample), seen over W samples */
+static float at_(const float *x, int W, float f) { const float w = 6.2831853f * f, k = 2 * cosf(w), cr = cosf(6.2831853f / W), ci = sinf(6.2831853f / W); float u = 1, v = 0, a = 0, b = 0; for (int i = 0; i < W; i++) { const float t = x[i] * (.5f - .5f * u) + k * a - b, q = u * cr - v * ci; v = u * ci + v * cr; u = q; b = a; a = t; } return a * a + b * b - k * a * b; }
+/* a muted reed can have a third harmonic ten times its first. So: is there a real peak at a third of what seems the note, clear of what is beside it, and as strong in
+ * the newest half (the last note's is on its way out)? Then that is the note */
+static int under(const float *x, int N, float c, float lag)
+{
+    const float full = at_(x, (int)(4 * c + .5f), 1 / c); { const int m = 3; const int W = (int)(UW * m * c + .5f); if (W > N || m * c > lag) return 1; const float g = (float)W / (int)(4 * c + .5f), p = at_(x, W, 1 / (m * c)); if (p > UMIN * g * g * full && p > UPK * (at_(x, W, .5f / (m * c)) + at_(x, W, 1.5f / (m * c))) && 4 * at_(x, W / 2, 1 / (m * c)) > .8f * p) return m; } return 1;
+}
 static void hear(Pt *s, float gate)
 {
     const int LMAX = s->lo > 0 && s->lo < 68 ? LTOP - 1 : 172, N = LMAX * 5 / 2 + 60; float x[LTOP * 5 / 2 + 60], d[LTOP + 2] = {0}; for (int i = 0; i < N; i++) x[i] = s->b[(s->w - 1 - i) & 1023];
     const float cur = s->held > 8 && s->fresh <= 0 ? s->hz : 0, cur_ = cur > 0 ? 1 / cur : 0;      /* the note that is there: its octaves need better evidence than it does, or a new attack */
     float best = 1, hz = 0; int plain = 0, A = LMIN, Z = LMAX; if (s->hi > 0) A = (int)(R / s->hi / 1.03f); if (s->lo > 0) Z = (int)(R / s->lo * 1.03f) + 1; if (A < LMIN) A = LMIN; if (Z > LMAX) Z = LMAX;
-    if (s->rms > gate) {
+    if (s->rms > gate * (cur > 0 ? GOFF : 1)) {
         /* first only the signs, 64 samples at a time (as bitstream autocorrelation does): how many differ, each lag from the start. Then the whole sum, but only
          * for the lags where few do, those beside them, and those of the note that is there */
         uint64_t b[(LTOP * 5 / 2 + 60) / 64 + 3] = {0}; unsigned char ask[LTOP + 6] = {0}; float bad[LTOP + 2], few = 1; for (int i = 0; i < N; i++) b[i >> 6] |= (uint64_t)(x[i] > 0) << (i & 63);
-        for (int L = LMIN - 1; L <= LMAX + 1; L++) { const int W = L * 3 / 2 + 20, w = L >> 6, r = L & 63; int c = 0; for (int i = 0; i * 64 < W; i++) { uint64_t q = b[i] ^ (r ? b[i + w] >> r | b[i + w + 1] << (64 - r) : b[i + w]); if (W - i * 64 < 64) q &= (1ull << (W - i * 64)) - 1; c += __builtin_popcountll(q); } bad[L] = (float)c / W; if (L >= A && L <= Z && bad[L] < few) few = bad[L]; }
+        for (int L = LMIN - 1; L <= LMAX + 1; L++) { const int W = L * 3 / 2 + 20, w = L >> 6, r = L & 63; int c = 0; for (int i = 0; i * 64 < W; i++) { uint64_t q = b[i] ^ (r ? b[i + w] >> r | b[i + w + 1] << (64 - r) : b[i + w]); if (W - i * 64 < 64) q &= (1ull << (W - i * 64)) - 1; c += __builtin_popcountll(q); } bad[L] = (float)c / W; if (L >= A && bad[L] < few) few = bad[L]; }
         for (int L = LMIN - 1; L <= LMAX + 1; L++) if (bad[L] <= few + BITS) ask[L] = 1;
         if (cur > 0) { const float c = R * cur_; for (int k = 1; k < 12 && c * k < LMAX; k++) for (int L = (int)(c * k * .97f); L <= c * k * 1.03f + 1; L++) if (L >= LMIN - 1 && L <= LMAX + 1) ask[L] = 1; }
         for (int L = LMIN - 1; L <= LMAX + 1; L++) { if (!(ask[L] || ask[L + 1] || ask[L + 2] || (L > 0 && ask[L - 1]) || (L > 1 && ask[L - 2]))) { d[L] = 1; continue; }
-            int W = L * 3 / 2 + 20; float a = 0, e = 1e-9f; for (int i = 0; i < W; i++) { float u = x[i], v = x[i + L], q = u - v; a += q * q; e += u * u + v * v; } d[L] = a / e; if (L >= A && L <= Z && d[L] < best) best = d[L]; }
-        if (best < .16f * (s->ease > 0 ? s->ease : 1)) for (int L = A; L <= Z; L++) if (d[L] <= d[L - 1] && d[L] < d[L + 1]) {
+            int W = L * 3 / 2 + 20; float a = 0, e = 1e-9f; for (int i = 0; i < W; i++) { float u = x[i], v = x[i + L], q = u - v; a += q * q; e += u * u + v * v; } d[L] = a / e; if (L >= A && d[L] < best) best = d[L]; }        /* longer than the lowest note too: a note repeats there as well, and what only seems one doesn't */
+        const float low1 = best; if (best < .16f * (s->ease > 0 ? s->ease : 1)) for (int L = A; L <= Z; L++) if (d[L] <= d[L - 1] && d[L] < d[L + 1]) {
             float c = L, m = 1, q0 = d[L - 1] - 2 * d[L] + d[L + 1], o = q0 > 1e-9f ? .5f * (d[L - 1] - d[L + 1]) / q0 : 0, low = d[L] - .25f * (d[L - 1] - d[L + 1]) * o; if (low > best + (cur > 0 && fabsf(log2f(R / c * cur_)) < .05f ? .16f : cur > 0 && multiple(R / c * cur_) ? .016f : .05f)) continue;      /* between the samples */
             c += o;
             for (int k = 2; c * (m + 1) < 60 && k < 12; k++) { int g = (int)lrintf(c * k); if (g > LMAX - 2) break; int b = g; for (int j = g - 1; j <= g + 1; j++) if (d[j] < d[b]) b = j; if (d[b] > best + .12f || d[b - 1] < d[b] || d[b + 1] < d[b]) break; float q = d[b - 1] - 2 * d[b] + d[b + 1], y = b + (q > 1e-9f ? .5f * (d[b - 1] - d[b + 1]) / q : 0); c = y / k; m = k; }     /* a short period, measured over several */
@@ -80,16 +100,23 @@ static void hear(Pt *s, float gate)
 #ifdef DBG
             { char *o = dbg; o += sprintf(o, "L %.2f best %.3f d %.3f k %d W %d H %d:", c, best, d[L], k, W, H); for (int h = 1; h <= H; h++) o += sprintf(o, " %.0f", 1000 * p[h] / all); }
 #endif
+            if (k == 1 && c < 16) { const int m = under(x, N, c, LMAX); if (m > 1) { hz = R / c / m; plain = 1; if (s->hi <= 0 || hz <= s->hi) { if (s->lo > 0 && hz < s->lo / 1.03f) hz = 0; break; } } }
             if (k > 1 || p[1] > ROOT * all || (s->solo && p[1] + p[2] + p[3] > LOWS * all)) hz = R * k / c, plain = p[k] > .05f * all; else best = 1;
             if ((s->hi > 0 && hz > s->hi * 1.03f) || (s->lo > 0 && hz < s->lo / 1.03f)) hz = 0;
             break; }
+        /* nothing clear enough to be a new note: is the one that is there still in it? That needs less */
+        if (hz <= 0 && cur > 0) { const float c = R * cur_; int L0 = (int)(c * .97f), L1 = (int)(c * 1.03f) + 1, b = 0; if (L0 < LMIN) L0 = LMIN; if (L1 > LMAX) L1 = LMAX; for (int L = L0; L <= L1; L++) if (d[L] <= d[L - 1] && d[L] < d[L + 1] && (!b || d[L] < d[b])) b = L;
+            if (b && d[b] < KEEP * (s->ease > 0 ? s->ease : 1) && d[b] < low1 + KNEAR) { float q = d[b - 1] - 2 * d[b] + d[b + 1], h = R / (b + (q > 1e-9f ? .5f * (d[b - 1] - d[b + 1]) / q : 0)); if (fabsf(log2f(h * cur_)) < .045f) hz = h, best = d[b]; } }
     }
     s->sure = hz > 0 ? 1 - best : 0;                             /* how exactly the wave repeats: near 1 for one note, sliding or not */
-    if (hz <= 0) { if (++s->miss > (s->rms > gate ? 12 : 3) + 3 * (s->firm > 0 ? s->firm : 0)) s->hz = 0, s->held = 0, s->base = 0; s->seen = 0; return; }
+    if (hz <= 0) { if (++s->miss > (s->rms > gate * GOFF ? 12 : 3) + 3 * (s->firm > 0 ? s->firm : 0)) s->hz = 0, s->held = 0, s->base = 0; s->seen = 0; return; }
     s->miss = 0;
-    float off = s->hz > 0 ? log2f(hz / s->hz) : 9;
+    float off = s->hz > 0 ? log2f(hz / s->hz) : 9; const int dying = s->fresh <= 0 && s->rms < FADE * s->top;       /* a reed's first harmonic is often gone before its second: that is no octave played */
+    /* an octave or a twelfth over the note that is there, not every time but again and again: with that note really there it would be rare. Breath hides which it is */
+    if (s->hz > 0 && multiple(hz / s->hz)) { if (s->over && fabsf(log2f(hz / s->high)) > .03f) s->over = 0; s->high = hz; if (!dying && (s->over += 4) > AGAIN) { s->hz = hz; s->seen = s->held = s->over = 0; s->base = 0; s->cand = hz; return; } }
+    else if (fabsf(off) < .045f && s->over > 0) s->over--;
     if (fabsf(off) > .045f && s->held > 8) {             /* somewhere else, after a note that had settled: is that one still there? (Not asked when the new one is a whole multiple of it: that always fits) */
-        float c = R / s->hz, q = s->hz < hz ? hz / s->hz : 9.5f; int L = (int)lrintf(c); if (fabsf(q - rintf(q)) > .06f * q && L > LMIN && L < LMAX) { float a = d[L - 1], b = d[L], e = d[L + 1], t = c - L, now = b + .5f * (e - a) * t + .5f * (a - 2 * b + e) * t * t; if (now < best + .05f) hz = 0; }
+        float c = R / s->hz, q = s->hz < hz ? hz / s->hz : 9.5f; int L = (int)lrintf(c); if (fabsf(q - rintf(q)) > .06f * q && L > LMIN && L < LMAX) { float a = d[L - 1], b = d[L], e = d[L + 1], t = c - L, now = b + .5f * (e - a) * t + .5f * (a - 2 * b + e) * t * t; if (now < best + STILL) hz = 0; }
         if (hz <= 0) { s->seen = 0; return; } }
     if (fabsf(off) < .045f) {
         if (s->held < 1000) s->held++; if (s->held > 16) s->base = s->hz;
@@ -99,19 +126,20 @@ static void hear(Pt *s, float gate)
                 int b = 1; for (int k = 2; k < 4; k++) if (v[k] < v[b]) b = k;
                 if (v[b] <= v[b - 1] && v[b] <= v[b + 1] && v[b] < .2f) { float k = v[b - 1] - 2 * v[b] + v[b + 1], y = L0 + b - 2 + (k > 1e-9f ? .5f * (v[b - 1] - v[b + 1]) / k : 0), h = R * m / y; if (fabsf(log2f(h / hz)) < .06f) hz = h; } } }
         off = fabsf(log2f(hz / s->hz)); float a = off * 25; s->hz += (hz - s->hz) * (a > .5f ? .5f : a < SLOW ? SLOW : a); s->seen = 0; }      /* small differences are noise and are smoothed; larger ones are the player's and are followed */
-    else if (s->seen && fabsf(log2f(hz / s->cand)) < .03f) { int leap = s->fresh <= 0 && s->base > 0 && (multiple(hz / s->base) || multiple(s->base / hz));       /* an octave (or three, or four times) with no attack: seldom played, often misheard */
-        if (++s->seen >= (leap ? plain ? LEAP1 : LEAP2 : s->flick > 1.2f ? DOUBT : s->held > 8 ? 3 : 2) + (leap ? 6 : s->held > 8 ? 4 : 1) * (s->firm > 0 ? s->firm : 0) - (s->firm < 0 && (leap || s->held > 8))) s->hz = hz, s->seen = 0, s->held = 0, s->flick += 1; }           /* a jump: believed when it is said again */
+    else if (s->seen && fabsf(log2f(hz / s->cand)) < .03f) { int leap = s->fresh <= 0 && s->base > 0 && (multiple(hz / s->base) || multiple(s->base / hz)); const int wait = leap && dying ? LAST : 0;       /* an octave (or three, or four times) with no attack: seldom played, often misheard */
+        if (++s->seen >= wait + (leap ? plain ? LEAP1 : LEAP2 : s->flick > 1.2f ? DOUBT : (s->held > 8 ? 3 : 2) - (best < CLEAR && s->held > 8)) + (leap ? 6 : s->held > 8 ? 4 : 1) * (s->firm > 0 ? s->firm : 0) - (s->firm < 0 && (leap || s->held > 8))) s->hz = hz, s->seen = 0, s->held = 0, s->flick += 1; }           /* a jump: believed when it is said again */
     else s->seen = 1;
     s->cand = hz;
 }
 static void look(Pt *s, float gate)
 {
-    hear(s, gate); if (s->fresh > 0) s->fresh--; s->flick *= .965f; if (s->hz <= 0) { s->out = 0; s->flick = 0; return; }
+    s->top = s->rms > s->top ? s->rms : s->top * .985f; hear(s, gate); if (s->fresh > 0) s->fresh--; s->flick *= .965f; if (s->hz <= 0) { s->out = 0; s->flick = 0; return; }
     if (s->out <= 0) { s->out = s->hz; s->lost = 0; return; }
     if (s->flick > 1.5f) s->lost = 1; else if (s->flick < .4f) s->lost = 0;       /* to and fro, more than once in 80 ms or so */
     if (s->lost && s->sure > SOLID) s->out = fabsf(log2f(s->hz / s->out)) > .045f ? s->hz : s->out + (s->hz - s->out) * .5f;
     else if (s->lost && s->hint > 0) { if (fabsf(log2f(s->hint / s->out)) > .045f) s->out = s->hint; else s->out += (s->hint - s->out) * .15f; }        /* the surer ear says which */
-    else if (s->lost) s->out += (s->hz - s->out) * .25f;                              /* neither is sure: a slide, most likely */
+    else if (s->lost && fabsf(log2f(s->hz / s->out)) < .2f) s->out += (s->hz - s->out) * .25f;                              /* neither is sure: a slide, most likely */
+    else if (s->lost) { if (s->held >= 3) s->out = s->hz; }                           /* too far for one: there in one go, once it has said so again */
     else if (s->held > 20 && s->hint > 0 && fabsf(log2f(s->hint / s->hz)) < .04f && fabsf(log2f(s->out / s->hz)) < .045f) s->out += (s->hz + (s->hint - s->hz) * LEAN - s->out) * .2f;        /* settled: both together */
     else s->out = s->hz;
 }
