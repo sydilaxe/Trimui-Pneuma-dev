@@ -4,7 +4,7 @@
 #include "pn_scale.h"
 #include <string.h>
 const char *const fx_harmonies[FH_KINDS] = {"none", "a third over", "a fifth over", "third and fifth", "a sixth under", "an octave under"}, *const fx_arps[FA_KINDS] = {"up", "down", "up and down", "any"};
-float fx_slow(float x) { return x <= 0 ? 0 : .005f * powf(1000, x); }
+float fx_slow(float x) { return pl_fall(x); }
 /* the envelope follower: the loudness of what comes in, in dB from 0 to 1, moving no faster than its slew (the time it takes from one end to the other) */
 static float follow(Fx *s, const FxParams *P, const float *x, int k)
 {
@@ -21,8 +21,8 @@ static int struck(Fx *s, float gate, int k)
     if (s->hold > 0) { s->hold -= t; if (L > s->low) s->low = L; } else { s->low += 25 * t; if (L < s->low) s->low = L; if (L > s->was && L - s->low > (s->growl > .3f ? 14 : 4.5f) && L > 20 * log10f(gate + 1e-6f)) hit = 1, s->hold = .06f, s->low = L; }
     s->was = L; if (hit) atomic_fetch_add(&s->hits, 1); return hit;
 }
-void fx_init(Fx *s) { memset(s, 0, sizeof *s); pr_init(&s->pr); prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_init(&s->pg); po_init(&s->po); po_init(&s->deep); pt_start(&s->pt); pb_init(&s->pb); s->back = 0; atomic_store(&s->mid, 1); s->x.open = 1; pv_init(&s->x.pv); s->front = 2; atomic_store(&s->top, 440); atomic_store(&s->last, 220); s->mouth[0] = 500; s->mouth[1] = 1500; s->rng = 77; atomic_store(&s->hollow, .5f); }
-void fx_quiet(Fx *s) { prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_clear(&s->pg); po_init(&s->po); po_init(&s->deep); s->gain = 0; }
+void fx_init(Fx *s) { memset(s, 0, sizeof *s); pr_init(&s->pr); prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_init(&s->pg); po_init(&s->po); po_init(&s->deep); pl_init(&s->pl); pt_start(&s->pt); pb_init(&s->pb); s->back = 0; atomic_store(&s->mid, 1); s->x.open = 1; pv_init(&s->x.pv); s->front = 2; atomic_store(&s->top, 440); atomic_store(&s->last, 220); s->mouth[0] = 500; s->mouth[1] = 1500; s->rng = 77; atomic_store(&s->hollow, .5f); }
+void fx_quiet(Fx *s) { prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_clear(&s->pg); po_init(&s->po); po_init(&s->deep); pl_init(&s->pl); s->gain = 0; }
 void fx_listen(Fx *s, const FxParams *P, const Pn *in, unsigned at)
 {
     FxNews *o = &s->news[s->back]; const PnHeard *h = pn_heard(in); unsigned mid = at - PN_WINDOW / 2; float hz = atomic_load(&s->hist[mid / 256 & 63]);       /* the note as it was in the middle of the window */
@@ -85,7 +85,8 @@ static int score(Fx *s, const FxParams *P, const float **hz, const float **vol, 
  * the depth that says how far, not how loud either is. FM is a short delay that the modulator moves, as a tape would be pulled */
 const char *const fx_routes[FR_KINDS] = {"A + B: a mix", "A ring B", "A AM B", "B AM A", "A FM B", "B FM A", "A cross B", "A vocodes B", "B vocodes A", "you vocode A + B", "A into B", "B into A"};
 static int closed(int q) { return q >= FL_INST; }
-int fx_routed(int a, int b, int route) { return !a || !b || a == b || (route == FR_A_IN_B && closed(b)) || (route == FR_B_IN_A && closed(a)) || (route == FR_A_IN_B && a == FL_VOC && b == FL_SYNTH) || (route == FR_B_IN_A && b == FL_VOC && a == FL_SYNTH) ? FR_MIX : route; }      /* an instrument has no way in. And the vocoder plays on the synth's oscillators, so it can't be what they are made of */
+int fx_routed(int a, int b, int route) { if (a && b && a != b) { if (b == FL_FILT) return FR_A_IN_B; if (a == FL_FILT) return FR_B_IN_A; }       /* a filter is what the other goes through, whatever is asked */
+    return !a || !b || a == b || (route == FR_A_IN_B && closed(b)) || (route == FR_B_IN_A && closed(a)) || (route == FR_A_IN_B && a == FL_VOC && b == FL_SYNTH) || (route == FR_B_IN_A && b == FL_VOC && a == FL_SYNTH) ? FR_MIX : route; }      /* an instrument has no way in. And the vocoder plays on the synth's oscillators, so it can't be what they are made of */
 static float pull(const float *b, unsigned at, float d)
 {
     if (d < 1) d = 1; int i = (int)d; float t = d - i, y0 = b[(at - i + 1) & 511], y1 = b[(at - i) & 511], y2 = b[(at - i - 1) & 511], y3 = b[(at - i - 2) & 511];
@@ -156,6 +157,8 @@ void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, floa
             if (q == FL_VOC && (want[3] > 0 || v[3] > 1e-4f)) { if (q == dst) for (int j = 0; j < k; j++) { float o = fabsf(in2[j]); s->x.e[0] += (o - s->x.e[0]) * (o > s->x.e[0] ? .02f : .0004f); in2[j] *= .25f / (s->x.e[0] + .004f); }       /* at an even level, as the oscillators are */
                 pv_process(&s->pv, x, q == dst ? in2 : raw, P->R.formant, voc, k); for (int j = 0; j < k; j++) voc[j] *= g[j], E[q][0][j] = E[q][1][j] = voc[j] * (v[3] + d[3] * j); }
             if (q >= FL_INST && P->inst) { int t = q - FL_INST; float to = P->instr[t], v0 = s->x.iv[t], dv = (to - v0) * .2f / k; if (to > 0 || v0 > 1e-4f) { P->inst(t, nh, nv, nn, live, s->pt.bright, Y.hit, E[q][0], E[q][1], k); for (int j = 0; j < k; j++) { float u = v0 + dv * j; E[q][0][j] *= u; E[q][1][j] *= u; } s->x.iv[t] = v0 + dv * k; } }
+            if (q == FL_FILT) { float v0 = s->x.filt, dv = (P->filt - v0) * .2f / k, note = 0; if (P->filt > 0 || v0 > 1e-4f) { for (int j = 0; j < k; j++) { E[q][0][j] = q == dst ? E[src][0][j] : x[j]; E[q][1][j] = q == dst ? E[src][1][j] : x[j]; } for (int i_ = 0; i_ < nn && note < 20; i_++) note = nh[i_];
+                    pl_process(&s->pl, &P->V, x, 0, note, s->gain > .5f, Y.hit != 0, E[q][0], E[q][1], k); for (int j = 0; j < k; j++) { E[q][0][j] *= v0 + dv * j; E[q][1][j] *= v0 + dv * j; } s->x.filt = v0 + dv * k; } }
             if (q == FL_OCT) { float v0 = s->x.oct, dv = (P->oct - v0) * .2f / k; if (P->oct > 0 || v0 > 1e-4f) { po_process(&s->po, &P->O, sound, E[q][0], k); for (int j = 0; j < k; j++) E[q][1][j] = E[q][0][j] *= v0 + dv * j; s->x.oct = v0 + dv * k; } }
             if (q == FL_GRAINS) { PgParams G = P->G; G.hold = P->freeze; if (G.tick >= 0) G.tick = G.tick >= i && G.tick < i + k ? G.tick - i : -1; pg_process(&s->pg, &G, sound, E[q][0], E[q][1], k); } }
         if (feed) for (int j = 0; j < k; j++) { feed[FX_OWN][i + j] = x[j], feed[FX_RESYN][i + j] = .5f * (l[j] + r[j]), feed[FX_SYNTH][i + j] = syn[j], feed[FX_VOC][i + j] = voc[j]; }

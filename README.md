@@ -1,4 +1,4 @@
-# Pneuma 0.10.1
+# Pneuma 0.11.0
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -38,6 +38,7 @@ One library for both areas; each engine brings its own pages. Choose A and, if y
 | **Clarinet, sax, flute, free reed**, and the thirteen electronic instruments below | yes | yes |
 | **Grains** | of engine A | of your sound, or of engine A |
 | **Octaves**: one, two and three down, and two voices shifted by any interval | of engine A | of your sound, or of engine A |
+| **Filter**, with an envelope of its own | engine A goes through it | the other engine goes through it, or by itself your sound |
 | **Resynthesis**, **vocoder** | in ROUTING, one engine can vocode the other, and your voice both | yes |
 
 ### Electronic instruments
@@ -56,7 +57,7 @@ And eight engines of [DM48 Engine](https://github.com/sydilaxe/organelle-DM48xEn
 Each has up to four settings of its own, and keeps them as you leave them; L2 + Y puts back the usual. *Tail* is how long notes ring on (20 ms to 8 s). *Notes rub together* stirs in a warm growl between notes that are blown together; one alone never changes. *Dirt*, *Brightness*, *Breath noise*, *Vibrato* and *Space* work on all of them. Left stick across (Brick Pro): the first of its own settings.
 
 ### The mic: synthesis
-*MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of twenty-two starting points, from *fold by breath* to *slow wash* and *ringing twin*.
+*MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of twenty-four starting points, from *fold by breath* to *slow wash* and *ringing twin*.
 - **Resynthesis**: the sound built again from up to 48 partials and 16 bands of breath. Pitch and formants move apart from each other; harmonics can be added, and one, two and three octaves under, in any mix, made of your own sound (as *Octaves* does), partials spread, blurred or pulled to a key.
 - **Vocoder**: the sound's spectrum on the synth's oscillators.
 - **Polyphonic synth**, up to eight voices, and **mono synth**, the lightest of them. Loudness plays it; loudness and brightness open the filter.
@@ -68,8 +69,26 @@ Each has up to four settings of its own, and keeps them as you leave them; L2 + 
   - Pitch: *Grain semitones*, three octaves down to three up (R2: an octave a step); *Spread over octaves* sends each grain to an octave of its own, up to three away; *Pitch scatter* puts each a little off, from a chorus to a cluster. And under each grain another one, two and three octaves lower, each as loud as you like.
   - A long grain takes as long to swell, and one played faster needs more sound than it lasts: at three octaves up a grain is 1.5 s at most.
 - **Octaves**, in the manner of a POG or a Pitch Fork: one, two and three octaves down, each as loud as you like, and two voices shifted by up to three octaves either way (R2: an octave a step), with a glide. It doesn't look for notes: it splits the sound into 120 narrow bands and turns each partial slower or faster. So chords work, and it follows 5 to 12 ms behind, the later the lower. Two notes a tone apart low down can melt into one. *Octaves' tone*: rounder and darker.
+- **Filter**: choose it as engine B and engine A goes through it, not beside it. Chosen by itself in the MIC area, your clean sound goes through it; set *Your sound* to 0 to hear only that. *VCF* is its page:
+  - **Model** and **Shape**. They are written from how each circuit is laid out, not measured against one:
+
+    | Model | Shapes (dB an octave) | Its way |
+    |---|---|---|
+    | CEM | low 24, low 12, band, high 12, high 24, notch, phase | after the CEM3372; the lows stay as resonance rises |
+    | Moog | low 24, low 12 | a ladder; the lows give way to the resonance |
+    | Oberheim | low 12, band, high 12, notch | after the SEM; gentle, never sings by itself |
+    | Serge | low 12, band, high 12, notch | rings for long |
+    | Serge extended | low 12, band, high 12, notch | the same, down to 4 Hz |
+    | Synthacon | low 12, band, high 12 | diodes; rude, louder with resonance |
+    | MS-20 | low 12, high 12 | clips as it comes back; screams |
+    | diode ladder | low 24 | as in a 303 |
+    | MFOS | low 12, band, high 12, notch | after Ray Wilson's; clean, sings at the top |
+
+    CEM, Moog, Synthacon, MS-20 and MFOS sing by themselves with resonance near 100%, also when you don't play.
+  - **Follower**: your loudness opens it (below 0: closes it), with its own speed up and down. It goes by the loudest of the last while, so a quiet mic opens it as far as a loud one. In the MPE / WIND area it follows the breath.
+  - Cutoff, resonance, drive, how far it follows the note, and an envelope for each note. The synth's own FILTER stays as it is.
 - **ROUTING**, with two engines: what A and B do to each other, with a picture of it. Any two can.
-  - *A + B*, a mix, is the usual. *A ring B*: their sums and differences. *A AM B*, *B AM A*: one shakes the other's loudness. *A FM B*, *B FM A*: one bends the other's pitch. *A cross B*: each bends the other. *A vocodes B*, *B vocodes A*: one's spectrum on the other. *You vocode A + B*: yours on both. *A into B*, *B into A*: one is made from the other in place of your sound, such as grains of the synth, or grains through the synth's filter.
+  - *A + B*, a mix, is the usual. *A ring B*: their sums and differences. *A AM B*, *B AM A*: one shakes the other's loudness. *A FM B*, *B FM A*: one bends the other's pitch. *A cross B*: each bends the other. *A vocodes B*, *B vocodes A*: one's spectrum on the other. *You vocode A + B*: yours on both. *A into B*, *B into A*: one goes through the other in place of your sound, and isn't heard beside it: the synth into grains, or the resynthesis into the synth, through its folding, filter and envelope.
   - *Mix, A to B*: how much of each; *Modulation depth*; *Modulator tone*, lower for a rounder modulator and a clearer result; *A and B plain, beside it*.
   - *Into*: the resynthesis can be made from another engine too (grains rebuilt from their partials, a little later). An instrument has no way in, nor the synth from the vocoder, which plays on it.
 - **LFOS**: eight. Each has a setting it goes to, an amount (below 0 the other way up), a wave (sine, triangle, ramps, square, random steps, random and smooth), a speed from 50 s long to 20 a second, and where it starts. Or in *sync*, from 8 bars to 1/32, dotted and triplets too: with a MIDI clock from any port, else with *Tempo*. For more than one setting, choose the LFO under *Moved by* in their details. They work in the MPE area too, on the instruments' own settings as well.
@@ -111,7 +130,7 @@ Plug one in and its knobs and sliders have the settings that matter, with the co
 
 In the MPE / WIND area scenes 2 and 3 work when grains or a synth are chosen; otherwise it is the fifth. Buttons: **S** opens a page; **M** 1-5 engine A, **Select** 1-5 engine B, 6 none (resynthesis, vocoder, poly, mono, grains); **R** the first eight routings; Play or Rec a phrase; Stop silence; Cycle freeze; Track the next page; Marker < > the next sound or instrument; Marker set the presets.
 
-**nanoKEY Studio.** Its knobs go with the page that is open (GRAINS, OSC, FILTER, ENV, RESYNTH, ROUTING); elsewhere they are scene 1's. The touch pad: modulation depth across, the filter upwards (the instrument's first two settings in the other area). The keys play. For the eight pads write `controllers/Pneuma.nanokey_st_set` to it: 1-5 engine A, 6 phrase, 7 freeze while held, 8 silence.
+**nanoKEY Studio.** Its knobs go with the page that is open (GRAINS, OSC, FILTER, ENV, RESYNTH, ROUTING); elsewhere they are scene 1's. VCF has cutoff, resonance, drive, the follower's amount, up and down, envelope and decay. The touch pad: modulation depth across, the filter upwards (the instrument's first two settings in the other area). The keys play. For the eight pads write `controllers/Pneuma.nanokey_st_set` to it: 1-5 engine A, 6 phrase, 7 freeze while held, 8 silence.
 
 Made from the controllers' own set files and tested with their messages, not yet with the controllers.
 
