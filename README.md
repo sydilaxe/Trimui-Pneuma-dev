@@ -1,5 +1,5 @@
 # Pneuma 0.9
-Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Played on a Brick up to 0.8; **what is new in 0.9, not yet.**
+Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new in 0.9 has not.**
 
 Two areas; L1 goes from one to the other.
 
