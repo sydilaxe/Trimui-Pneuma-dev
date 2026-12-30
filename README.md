@@ -1,4 +1,4 @@
-# Pneuma 0.10.0
+# Pneuma 0.10.1
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -12,15 +12,17 @@ Each area opens on **icons**, one for each page: MIX, GRAINS, FILTER and so on. 
 
 | | |
 |---|---|
-| **Arrows** | move: among the icons, and in a page among its settings, two columns of them. Past the side is the next page |
+| **Arrows** | move: among the icons, and in a page along its upright sliders. Past the side is the next page |
 | **A** | selects: opens a page, then the details of a setting: what it does and, in the synthesis, what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave, the envelope follower or an LFO; *How far*) |
 | **X / B** | change a value up / down. Held, they go on, and faster. With **L2** held: fine steps. With **R2**: big ones |
-| **Y** | back: from the details to the page, to the icons (BrickIO's standard has dice there). With **L2** held: the usual value |
+| **L2 + Y** | puts back the usual value. Y by itself does nothing |
 | **F1** or **F2** | a phrase: record, play round, live again |
-| **SELECT** | a tap: the icons and back. Held: the presets |
+| **SELECT** | a tap goes back: from the details to the page, to the icons. Held: the presets |
 | **L1** held | freezes the mic's sound |
 | **START** | silence |
 | **MENU** | a tap leaves. Held: the audio settings |
+
+On a page the note you play is at the top left, and the line under it your level and what goes out. The foot has the whole name, value and purpose of the slider you are on. An orange line beside a slider is how far something moves it.
 
 Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
 

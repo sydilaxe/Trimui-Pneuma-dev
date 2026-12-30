@@ -131,7 +131,7 @@ static int movable(int i) { return (i >= P_OWN && i <= P_TEX) || (i >= P_RPITCH 
  * tempo set here). to: a setting, or P_N + 0..9, the own settings of the instruments that are engines A and B */
 #define LFOS 8
 enum { LW_SINE, LW_TRI, LW_UP, LW_DOWN, LW_SQUARE, LW_STEPS, LW_DRIFT };
-static struct { atomic_int to; _Atomic float f[5], now; } lfo[LFOS];       /* f: amount, speed, sync, wave, where it starts; now: -1..1 */
+static struct { atomic_int to; _Atomic float f[5], now, at; atomic_uint turn; } lfo[LFOS];       /* f: amount, speed, sync, wave, where it starts; now: -1..1 */
 static const float l_div[19] = {0, 32, 16, 8, 4, 3, 2, 1.5f, 4 / 3.f, 1, .75f, 2 / 3.f, .5f, .375f, 1 / 3.f, .25f, 1 / 6.f, .125f, 1 / 12.f};       /* in beats */
 static const char *const l_name[19] = {"off", "8 bars", "4 bars", "2 bars", "1 bar", "1/2 dotted", "1/2", "1/4 dotted", "1/2 triplet", "1/4", "1/8 dotted", "1/4 triplet", "1/8", "1/16 dotted", "1/8 triplet", "1/16", "1/16 triplet", "1/32", "1/32 triplet"};
 static float l_hz(float x) { return .02f * powf(1000, x); }
@@ -145,6 +145,11 @@ static void clocked(int dev, uint8_t b, int pos, uint64_t t, void *u)
 }
 static float l_rand(unsigned k) { k = k * 2654435761u ^ k >> 13; k = (k ^ k >> 15) * 2246822519u; return (k >> 8) / 8388608.f - 1; }
 static int grain_tick = -1;      /* where in this piece the grains start, when they are in time */
+/* a wave at p of its k-th time round */
+static float l_wave(int w, float p, unsigned k)
+{
+    switch (w) { case LW_SINE: return sinf(6.2831853f * p); case LW_TRI: return p < .25f ? 4 * p : p < .75f ? 2 - 4 * p : 4 * p - 4; case LW_UP: return 2 * p - 1; case LW_DOWN: return 1 - 2 * p; case LW_SQUARE: return p < .5f ? 1 : -1; case LW_STEPS: return l_rand(k); default: { float q = p * p * (3 - 2 * p); return l_rand(k) + (l_rand(k + 1) - l_rand(k)) * q; } }
+}
 static void lfos(int n)               /* the audio thread, once a piece */
 {
     static double beat, last; static float ph[LFOS]; static unsigned turn[LFOS]; struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); uint64_t t = ts.tv_sec * 1000000000ull + ts.tv_nsec; float bpm = g(P_TEMPO); double is = 0; int follows = 0;
@@ -152,7 +157,7 @@ static void lfos(int n)               /* the audio thread, once a piece */
     beat += n / 48000. * bpm / 60; if (follows) { double e = is - beat; beat = fabs(e) > .25 ? is : beat + e * .05; } if (beat < 0) beat = 0; atomic_store(&tempo_now, bpm);
     { int s = g(P_TSYNC); grain_tick = -1; if (s > 0) { double a = last / l_div[s], b = beat / l_div[s]; if (floor(b) != floor(a)) { double at = b > a ? (floor(b) - a) / (b - a) * n : 0; grain_tick = at < 0 ? 0 : at > n - 1 ? n - 1 : (int)at; } } last = beat; }
     for (int i = 0; i < LFOS; i++) { float p, start = atomic_load(&lfo[i].f[4]); unsigned k; int s = atomic_load(&lfo[i].f[2]), w = atomic_load(&lfo[i].f[3]); if (s > 0 && s < 19) { double x = beat / l_div[s] + start; k = (unsigned)(long long)x; p = x - floor(x); ph[i] = p; turn[i] = k; } else { ph[i] += l_hz(atomic_load(&lfo[i].f[1])) * n / 48000; while (ph[i] >= 1) ph[i] -= 1, turn[i]++; p = ph[i] + start; k = turn[i]; if (p >= 1) p -= 1, k++; }
-        float y = 0; k += 7919u * i; switch (w) { case LW_SINE: y = sinf(6.2831853f * p); break; case LW_TRI: y = p < .25f ? 4 * p : p < .75f ? 2 - 4 * p : 4 * p - 4; break; case LW_UP: y = 2 * p - 1; break; case LW_DOWN: y = 1 - 2 * p; break; case LW_SQUARE: y = p < .5f ? 1 : -1; break; case LW_STEPS: y = l_rand(k); break; case LW_DRIFT: { float q = p * p * (3 - 2 * p); y = l_rand(k) + (l_rand(k + 1) - l_rand(k)) * q; } }
+        k += 7919u * i; float y = l_wave(w, p, k); atomic_store(&lfo[i].at, p); atomic_store(&lfo[i].turn, k);
         static float was[LFOS]; was[i] += (y - was[i]) * (n < 96 ? n / 96.f : 1); atomic_store(&lfo[i].now, was[i]); }       /* an edge takes 2 ms: no click */
 }
 static float lfo_on(int id) { float x = 0; for (int i = 0; i < LFOS; i++) if (atomic_load_explicit(&lfo[i].to, memory_order_relaxed) == id) x += .5f * atomic_load(&lfo[i].f[0]) * atomic_load(&lfo[i].now); return x; }
@@ -336,6 +341,8 @@ static void txt(int x, int y, const char *s, uint32_t c) { gfx_text(x, y, s, c, 
 /* what each area shows, a page at a time */
 typedef struct { const char *name; int16_t row[24]; } Page;
 #define END -1
+#define CELLS 7              /* upright sliders in a row */
+#define PAGE_Y 46            /* where a page starts, under the narrow top */
 #define TILES 6              /* icons in a row */
 #define MIDI_ROWS {P_OUT, P_PORT, P_STEPS, P_CC1, P_CC2, P_CC3, P_CC4, P_CC5, P_CC6, END}
 /* the engines' pages, the same in both areas */
@@ -470,10 +477,10 @@ static const char *about(int k)
     case P_BALANCE: return "Left is more of A, right more of B. For the mix, and for what is plain."; case P_XDEPTH: return "How far one moves the other."; case P_XTONE: return "Lower: a rounder modulator, and a clearer result."; case P_XPLAIN: return "The two engines as they are, under what they make of each other.";
     case P_TFADE: return "Each grain's fade in and out. None: hard edges, which click."; case P_TWIDE: return "0 all in the middle, 100% from one side to the other."; case P_TSEMI: return "Three octaves down to three up. With R2 held, an octave a step."; case P_TOCT: return "Each grain jumps to an octave of its own, up to this far away.";
     case P_TSCAT: return "Each grain is a little off: a chorus, then a cluster."; case P_TSUB1: return "Under each grain, a second one an octave lower. Mix the three freely."; case P_TSUB2: return "Two octaves lower."; case P_TSUB3: return "Three octaves lower."; case P_TREACH: return "How far back the grains are taken from: now, to 5 seconds ago."; case P_GATE: return "Quieter than this is taken as silence.";
-    case P_ENGINE: return "What is made of your sound. Its level is below."; case P_ENGINE2: return "One more, with its own pages. ROUTING says how the two meet."; case P_SOUND: return "A starting point. It sets the layers, the synth and what it needs."; case P_MORPH: return "West coast: sine, triangle, square, saw, and your sound's own wave."; case P_FM: return "West coast: a sine bends the waveform. Softly at first."; case P_RATIO: return "The bending sine's pitch to the note's. Whole numbers ring true."; case P_FEEDBACK: return "The bending sine bends itself too: brighter, then rough.";
+    case P_ENGINE: return "What is made of your sound. Its level is on this page too."; case P_ENGINE2: return "One more, with its own pages. ROUTING says how the two meet."; case P_SOUND: return "A starting point. It sets the layers, the synth and what it needs."; case P_MORPH: return "West coast: sine, triangle, square, saw, and your sound's own wave."; case P_FM: return "West coast: a sine bends the waveform. Softly at first."; case P_RATIO: return "The bending sine's pitch to the note's. Whole numbers ring true."; case P_FEEDBACK: return "The bending sine bends itself too: brighter, then rough.";
     case P_FOLD: return "Folds any waveform over on itself, up to two times and more."; case P_SYM: return "Folds one side sooner: even harmonics."; case P_GATED: return "A quieter note is a duller one too, as through a vactrol."; case P_FENV: return "Each note moves the filter up and back. Below 0: down and back."; case P_EATT: return "How long it takes to open: at once, to 2 s."; case P_FDECAY: return "How long it takes to fall to the sustain: 10 ms to 3 s."; case P_ESUS: return "Where it stays while the note lasts."; case P_EREL: return "How long it takes to close after the note: 10 ms to 3 s."; case P_LEGATO: return "Yes: a slurred note only changes the pitch. Tongue it to start afresh."; case P_ONLYSLUR: case P_HONLY: return "Slurred: a tongued note starts on its own pitch, at once.";
     case P_PLAYER: return "It listens only for notes this can play. Fewer wrong octaves."; case P_KEEPS: return "F1 keeps the sound and the settings in the app's phrases folder."; case P_SAVED: return "It goes round in place of the mic. A here: play it, and back to live."; case P_PHRASE: return "Partials: only resynthesis, but Phrase speed can slow or reverse it."; case P_HGLIDE: return "How long the pitch takes from one note to the next, for one note, slurred.";
-    case P_FOPEN: return "Your loudness, at the speed set below, opens the filter, or closes it."; case P_FSENS: return "Higher for a quiet sound. The bar at the top right should move freely."; case P_FUP: return "The longest it takes to rise: at once, to 2 s."; case P_FDOWN: return "The longest it takes to fall: at once, to 5 s.";
+    case P_FOPEN: return "Your loudness, at the speed of its slews, opens the filter, or closes it."; case P_FSENS: return "Higher for a quiet sound. The bar at the top right should move freely."; case P_FUP: return "The longest it takes to rise: at once, to 2 s."; case P_FDOWN: return "The longest it takes to fall: at once, to 5 s.";
     case P_YWAVE2: return "A second oscillator beside the first."; case P_YSTEP2: return "How far from the first: 7 is a fifth, 12 an octave, .1 a slow beat."; case P_YMIX2: return "0 only the first, 50% both, 100% only the second."; case P_YFILT: return "\"Your mouth\": your two formants shape it, as if it were sung.";
     case P_YDIRT: return "Warm rounds off, fold adds harmonics, crush makes it coarse."; case P_YDRIVE: return "Before the filter, for each voice alone: chords stay clear."; case P_KEEP: return "Yes: the waveform made from the sound stays as it is now. Play on with it.";
     case P_HARMONY: return "Notes added in the key, for the synth and vocoder."; case P_ARP: return "The notes of a chord or harmony in turn. 0: together."; case P_ORDER: return "The order they come in."; case P_WAVE: return "The speed of \"a slow wave\", which can move other settings.";
@@ -481,22 +488,61 @@ static const char *about(int k)
 }
 static int moves(int k) { return movable(k) && (area() == M_FX || (area() == M_HORN && k >= P_YWAVE)); }        /* can something move it? */
 static float fine(int k) { return par[k].step < 1 ? par[k].hi - par[k].lo > 2.5f ? .01f : .002f : k == P_RPITCH || k == P_RFORM || k == P_YSTEP2 || k == P_TSEMI || k == P_OS1 || k == P_OS2 ? .05f : par[k].step; }
+/* a wave, drawn in w by h; random ones: what is coming this time and the next three */
+static void draw_wave(int x, int y, int w, int h, int kind, float amount, unsigned turn, uint32_t c)
+{
+    const int many = kind >= LW_STEPS ? 4 : 1; int last = 0; for (int i = 0; i < w; i++) { float p = (float)i * many / w; int q = (int)p; int v = (int)(.5f * h - .48f * h * amount * l_wave(kind, p - q, turn + q)); if (!i) last = v; gfx_fill(x + i, y + (v < last ? v : last), 2, abs(v - last) + 2, c); last = v; }
+}
+/* a slider has room for nine letters: what its setting is called there, and what it says. The foot of the page has all of it */
+static const char *brief(int k)
+{
+    switch (k) { case P_TEX: return area() == M_HORN ? "Grains" : NULL; case P_BALANCE: return "A to B mix"; case P_XDEPTH: return "Depth"; case P_XTONE: return "Mod. tone"; case P_XPLAIN: return "Plain A and B"; case P_SLUR: return "One note"; case P_HONLY: case P_ONLYSLUR: return "Glide when"; case P_HGLIDE: return "Portamento"; case P_FEEDBACK: return "FM feed- back"; case P_KEEP: return "Keep its wave"; case P_YWAVE2: return "Second wave"; case P_YSTEP2: return "Second, tuned"; case P_YMIX2: return "Second, level";
+    case P_YLOUD: return "Loudness opens"; case P_YBRIGHT: return "Bright opens"; case P_FENV: return "Envelope amount"; case P_FOPEN: return "Follower amount"; case P_FSENS: return "Follower input"; case P_FUP: return "Follower up"; case P_FDOWN: return "Follower down"; case P_TOCT: return "Octave spread"; case P_TSUB1: case P_RSUB: return "1 octave under"; case P_TSUB2: case P_RSUB2: return "2 octaves under"; case P_TSUB3: case P_RSUB3: return "3 octaves under"; case P_NOTES: return "Scale"; case P_MPE: return "MPE in"; case P_STEPS: return "New note each step"; case P_SOURCE: return "Own to replaced";
+    case P_CC1: return "CC: loudness"; case P_CC2: return "CC: breath"; case P_CC3: return "CC: bright"; case P_CC5: return "CC: jaw"; case P_CC6: return "CC: tongue"; case P_KEEPS: return "Save phrases"; case P_FEEDS: return "Outputs 3 to 6"; case P_ARP: return "One by one"; case P_RPULL: return "To the key"; case P_HRUB: return "Notes rub"; case P_LTO: return "Goes to"; case P_MODE: return "What it does"; } return NULL;
+}
+static int slides(int k) { return par[k].step < 1 || k == P_TSEMI || k == P_OS1 || k == P_OS2 || k == P_RPITCH || k == P_RFORM || k == P_YSTEP2 || k == P_TRIM || k == P_TEMPO; }
+static void worth(int k, char *o)      /* a slider's value, in nine letters */
+{
+    float v = g(k); if (k == P_BALANCE) { if (fabsf(v) < .004f) strcpy(o, "even"); else sprintf(o, "%c +%.0f%%", v < 0 ? 'A' : 'B', fabsf(v) * 100); return; } if (k == P_TEMPO) { sprintf(o, "%.0f", atomic_load(&tempo_now) > 0 ? atomic_load(&tempo_now) : v); return; } shown(k, o);
+    static const char *const cut[][2] = {{" semitones", " st"}, {" a second", " /s"}, {" s long", " s"}, {" at once", ""}, {"the whole grain", "whole"}}; for (int i = 0; i < 5; i++) { char *q = strstr(o, cut[i][0]); if (q && strcmp(o, "at once")) strcpy(q, cut[i][1]); }
+}
+/* in lines of nine letters, long words in two; how many lines */
+static int lines_of(const char *s, char out[][10], int most)
+{
+    static const char *const two[][2] = {{"polyphonic", "poly-"}, {"resynthesis", "resyn-"}, {"brightness", "bright-"}, {"portamento", "porta-"}, {"modulation", "modu-"}, {"instrument", "instru-"}, {"sensitivity", "sensi-"}, {"steadiness", "steadi-"}, {"mixolydian", "mixo-"}, {"pentatonic", "penta-"}}; int n = 0; out[0][0] = 0; char w[64];
+    while (*s && n < most) { int l = strcspn(s, " "); snprintf(w, sizeof w, "%.*s", l, s); s += l; while (*s == ' ') s++; char *q = w;
+        while (*q && n < most) { int len = strlen(q), have = strlen(out[n]), room = have ? 8 - have : 9; if (len <= room) { if (have) strcat(out[n], " "); strcat(out[n], q); break; } if (have) { if (++n < most) out[n][0] = 0; continue; }
+            int c = 9, dash = 0; for (int i = 0; i < 10; i++) if (!strncasecmp(q, two[i][0], strlen(two[i][0]))) c = strlen(two[i][1]) - 1, dash = 1; snprintf(out[n], 10, "%.*s%s", c, q, dash ? "-" : ""); q += c; if (++n < most) out[n][0] = 0; } }
+    return n < most && out[n][0] ? n + 1 : n;
+}
+static void cell(int x, int y, int h, int k, int on, int used)
+{
+    char ls[6][10], t[64], a[64]; const uint32_t q = used ? ACC : 0x506065; const char *nm = brief(k); if (!nm) nm = title(k); snprintf(t, sizeof t, "%c%s", nm[0] >= 'a' && nm[0] <= 'z' ? nm[0] - 32 : nm[0], nm + 1); gfx_fill(x, y, 86, h, on ? 0x2c4047 : PAN); if (on) gfx_fill(x, y, 86, 4, ACC);
+    int n = lines_of(t, ls, 2); for (int i = 0; i < n; i++) txt(x + 4, y + 6 + 16 * i, ls[i], used ? on ? INK : 0xb4c0c0 : 0x506065); if (atomic_load(&mv_by[k]) && moves(k)) gfx_disc(x + 78, y + h - 12, 4, HOT);
+    if (k == P_LSHAPE) draw_wave(x + 5, y + 104, 76, 40, (int)g(k), 1, 3, q); if (!slides(k)) { shown(k, a); n = lines_of(a, ls, 5); for (int i = 0; i < n; i++) txt(x + 4, y + 58 + 17 * i, ls[i], q); return; }
+    float lo = par[k].lo, hi = par[k].hi, u = (g(k) - lo) / (hi - lo); u = u < 0 ? 0 : u > 1 ? 1 : u; const int top = y + 48, len = h - 76, z = top + len - (int)(len * u), o = lo < 0 ? top + len - (int)(len * -lo / (hi - lo)) : top + len; gfx_fill(x + 40, top, 6, len, BG); gfx_fill(x + 40, z < o ? z : o, 6, abs(z - o) + 1, q); if (lo < 0) gfx_fill(x + 34, o, 18, 2, q);
+    if (used && moves(k) && atomic_load(&mv_by[k])) { float e = u + atomic_load(&mv_far[k]); e = e < 0 ? 0 : e > 1 ? 1 : e; int b = top + len - (int)(len * e); gfx_fill(x + 49, z < b ? z : b, 3, abs(z - b) + 1, HOT); }       /* how far it is moved */
+    gfx_fill(x + 27, z - 4, 32, 9, on ? INK : q); worth(k, a); a[9] = 0; txt(x + 4, y + h - 21, a, q);
+}
 static void draw_pop(int k, const char *nm)
 {
     char a[40], t[96]; const int x = 28, y = 186, w = 584; gfx_fill(x - 3, y - 3, w + 6, 226, ACC); gfx_fill(x, y, w, 220, BG); gfx_text(x + 16, y + 10, nm, ACC, FONT_LARGE);
     float v = g(k); shown(k, a); if (par[k].step < 1 && k != P_RSPEED && k != P_ARP && k != P_WAVE) sprintf(a, "%.1f%%", v * 100); if (k == P_RPITCH || k == P_RFORM || k == P_YSTEP2) sprintf(a, "%+.2f semitones", v); if (k == P_RSPEED) sprintf(a, "x %.2f", v);
     int by = atomic_load(&mv_by[k]), n = moves(k) ? 3 : 1; float far_ = atomic_load(&mv_far[k]); const char *const names[3] = {"Value", "Moved by", "How far"};
-    for (int i = 0; i < n; i++) { int q = y + 48 + 32 * i; gfx_fill(x + 8, q, w - 16, 28, i == pop_at ? 0x2c4047 : PAN); if (i == pop_at) gfx_fill(x + 8, q, 4, 28, ACC); txt(x + 22, q + 5, names[i], i == 2 && !by ? 0x506065 : INK); if (i == 2) sprintf(t, "%+d%%", (int)lrintf(far_ * 100)); txt(x + 130, q + 5, i == 0 ? a : i == 1 ? movers[by] : t, i == 2 && !by ? 0x506065 : ACC); }
-    float lo = par[k].lo, span = par[k].hi - lo, u = (v - lo) / span; int bx = x + 340, bw = 220, by_ = y + 48 + 10; gfx_fill(bx, by_, bw, 8, 0x12181b); gfx_fill(bx, by_, (int)(bw * u), 8, ACC);
-    if (n > 1 && by) { float e = u + far_; e = e < 0 ? 0 : e > 1 ? 1 : e; int a0 = (int)(bw * (e < u ? e : u)), a1 = (int)(bw * (e < u ? u : e)); gfx_fill(bx + a0, by_ + 10, a1 - a0, 4, HOT); }       /* where it can be moved to */
-    { const char *w = about(k); int l = strlen(w), at = l; if (l > 60) { at = 60; while (at > 20 && w[at] != ' ') at--; } snprintf(t, sizeof t, "%.*s", at, w); txt(x + 16, y + 148, t, INK); if (at < l) txt(x + 16, y + 166, w + at + 1, INK); } txt(x + 16, y + 194, "X/B change  L2 fine  left/right next  L2+Y usual  Y back", DIM);
+    for (int i = 0; i < n; i++) { int q = y + 48 + 32 * i; gfx_fill(x + 8, q, w - 88, 28, i == pop_at ? 0x2c4047 : PAN); if (i == pop_at) gfx_fill(x + 8, q, 4, 28, ACC); txt(x + 22, q + 5, names[i], i == 2 && !by ? 0x506065 : INK); if (i == 2) sprintf(t, "%+d%%", (int)lrintf(far_ * 100)); txt(x + 130, q + 5, i == 0 ? a : i == 1 ? movers[by] : t, i == 2 && !by ? 0x506065 : ACC); }
+    float lo = par[k].lo, span = par[k].hi - lo, u = (v - lo) / span; const int bx = x + w - 44, top = y + 18, len = 122, z = top + len - (int)(len * u); gfx_fill(bx, top, 8, len, PAN); gfx_fill(bx, z, 8, top + len - z, ACC); gfx_fill(bx - 14, z - 4, 36, 9, INK);
+    if (n > 1 && by) { float e = u + far_; e = e < 0 ? 0 : e > 1 ? 1 : e; int b = top + len - (int)(len * e); gfx_fill(bx + 11, z < b ? z : b, 4, abs(z - b) + 1, HOT); }       /* where it can be moved to */
+    { const char *w = about(k); int l = strlen(w), at = l; if (l > 60) { at = 60; while (at > 20 && w[at] != ' ') at--; } snprintf(t, sizeof t, "%.*s", at, w); txt(x + 16, y + 148, t, INK); if (at < l) txt(x + 16, y + 166, w + at + 1, INK); } txt(x + 16, y + 194, "X up  B down  L2 fine  L2+Y usual  SELECT back", DIM);
 }
 /* the top moves with the sound: drawn 25 times a second. The pages: only when something on them has changed */
+static void top_bar(int x, float v, uint32_t c) { float d = v > 0 ? (20 * log10f(v) + 60) / 60 : 0; d = d < 0 ? 0 : d > 1 ? 1 : d; gfx_fill(x, 38, 294, 4, PAN); gfx_fill(x, 38, (int)(294 * d), 4, v > .97f ? HOT : c); }
 static void draw_top(int mode, int y0)
 {
-    gfx_fill(0, 0, W, y0, BG); char t[96], a[40]; gfx_text(16, 8, "PNEUMA", ACC, FONT_LARGE);
+    const int thin = y0 == PAGE_Y; gfx_fill(0, 0, W, y0, BG); char t[96], a[40]; int heard = 0; if (thin && mode) { t[0] = 0; for (int i = 0; i < PN_VOICES; i++) { float hz = atomic_load(&h_hz[i]); if (hz > 0) { nname(hz, a); if (heard++) { char *q = strchr(t, ' '); if (heard == 2 && q) *q = 0; *strchr(a, ' ') = 0; strcat(t, " "); } strcat(t, a); } } if (heard) gfx_text(16, heard > 1 ? 14 : 8, t, INK, heard > 1 ? FONT_SMALL : FONT_LARGE); }       /* on a page: the notes, where the name was */
+    if (!heard) gfx_text(16, 8, "PNEUMA", ACC, FONT_LARGE);
     static const char *const areas[] = {"MPE / WIND", "MIC"}; for (int i = 0; i < 2; i++) { int x = i ? 368 : 190, on = (mode > 0) == i; txt(x, 14, areas[i], on ? INK : 0x506065); if (!on) txt(x + (i ? 36 : 99), 14, "R1", DIM); if (on) gfx_fill(x, 33, i ? 28 : 90, 3, ACC); }
     int ph = atomic_load(&phrase_is), tp = atomic_load(&tape.state); if (!ph && tp && mode) { snprintf(t, sizeof t, tp == TP_RECORD ? "RECORDING %.1f s" : "PHRASE %.1f s", atomic_load(&tape.len) / 48000.f); txt(440, 14, t, tp == TP_RECORD ? HOT : ACC); } else if (atomic_load(&frozen)) txt(440, 14, "FROZEN", HOT); else if (mode == M_FX && ph) { snprintf(t, sizeof t, ph == PR_RECORD ? "RECORDING %.1f s" : "PHRASE %.1f s", atomic_load(&phrase_s)); txt(440, 14, t, ph == PR_RECORD ? HOT : ACC); }
+    if (thin) { if (usb_gone) { gfx_fill(0, 0, W, 34, HOT); snprintf(t, sizeof t, "%.28s has left USB. Check its cable and its power.", usb_name); txt(20, 9, t, BG); } top_bar(16, atomic_load(&m_in), ACC); if (!strcmp(here()->name, "ENV")) gfx_fill(330, 38, 294, 4, PAN), gfx_fill(330, 38, (int)(294 * atomic_load(&fx.follow)), 4, HOT); else top_bar(330, atomic_load(&m_out), ACC); float x = atomic_load(&m_load); snprintf(t, sizeof t, "%d%%", (int)(x * 100)); if (!usb_gone) txt(596, 14, t, x > .7f ? HOT : 0x506065); return; }
     if (usb_gone) { gfx_fill(12, 40, W - 24, 24, HOT); snprintf(t, sizeof t, "%.28s has left USB. Check its cable and its power.", usb_name); txt(20, 43, t, BG); } else {
     meter(16, 44, "In", atomic_load(&m_in), ACC); if (mode == M_FX && !strcmp(here()->name, "ENV")) txt(330, 44, "Follower", DIM), gfx_fill(414, 47, 186, 12, PAN), gfx_fill(414, 47, (int)(186 * atomic_load(&fx.follow)), 12, HOT); else meter(330, 44, "Out", atomic_load(&m_out), ACC); }
     { float x = atomic_load(&m_load); snprintf(t, sizeof t, "%d%%", (int)(x * 100)); txt(596, 14, t, x > .7f ? HOT : 0x506065); }        /* how much of its time the sound takes, at worst lately */
@@ -561,27 +607,26 @@ static void draw_tiles(int mode, int y0)
 /* the top again, but only the rows that came out different go to the screen */
 static void again_top(int mode, int y0)
 {
-    static uint32_t old[W * 160]; draw_top(mode, y0); int a = 0, b = y0; while (a < b && !memcmp(old + W * a, fb + W * a, W * 4)) a++; while (b > a && !memcmp(old + W * (b - 1), fb + W * (b - 1), W * 4)) b--; if (b > a) memcpy(old + W * a, fb + W * a, W * 4 * (b - a)), touched(a, b);
+    static uint32_t old[W * 160]; static int was; if (y0 != was) was = y0, old[0] = 0, memset(old, 0xff, sizeof old); draw_top(mode, y0); int a = 0, b = y0; while (a < b && !memcmp(old + W * a, fb + W * a, W * 4)) a++; while (b > a && !memcmp(old + W * (b - 1), fb + W * (b - 1), W * 4)) b--; if (b > a) memcpy(old + W * a, fb + W * a, W * 4 * (b - a)), touched(a, b);
 }
-static void draw_lfos(int y)
+/* all eight, as they move */
+static void draw_lfos(int x0, int y)
 {
-    char t[80]; gfx_fill(0, y, W, 104, BG); for (int i = 0; i < LFOS; i++) { int x = 10 + 311 * (i / 4), q = y + 25 * (i % 4), on = i == (int)g(P_LFO) - 1, id = atomic_load(&lfo[i].to), any = id >= 0; for (int k = 0; k < P_N && !any; k++) any = atomic_load(&mv_by[k]) == MV_LFO + i; gfx_fill(x, q, 307, 22, on ? 0x2c4047 : PAN); snprintf(t, sizeof t, "%d %.20s", i + 1, id < 0 && any ? "Moved by" : l_goes(id)); txt(x + 8, q + 2, t, any ? on ? INK : 0xb4c0c0 : 0x506065); if (!any) continue;
-        float v = atomic_load(&lfo[i].now) * (id < 0 ? 1 : atomic_load(&lfo[i].f[0])); gfx_fill(x + 208, q + 10, 92, 2, BG); int z = (int)(44 * v); gfx_fill(x + 254 + (z < 0 ? z : 0), q + 9, abs(z) + 2, 4, ACC); gfx_disc(x + 255 + z, q + 11, 5, HOT); }
-    touched(y, y + 104);
+    char t[80]; gfx_fill(x0, y, W - x0, 164, BG); for (int i = 0; i < LFOS; i++) { const int x = x0 + 133 * (i % 4), q = y + 82 * (i / 4), on = i == (int)g(P_LFO) - 1, id = atomic_load(&lfo[i].to), kind = atomic_load(&lfo[i].f[3]); int any = id >= 0; for (int k = 0; k < P_N && !any; k++) any = atomic_load(&mv_by[k]) == MV_LFO + i;
+        gfx_fill(x, q, 130, 79, on ? 0x2c4047 : PAN); if (on) gfx_fill(x, q, 130, 3, ACC); const char *to = id < 0 ? any ? "Moved by" : "-" : l_goes(id), *only = strstr(to, ": "); snprintf(t, sizeof t, "%d %s", i + 1, id >= P_N && only ? only + 2 : to); t[13] = 0; txt(x + 6, q + 4, t, any ? on ? INK : 0xb4c0c0 : 0x506065);
+        const float am = id < 0 ? 1 : atomic_load(&lfo[i].f[0]), at = atomic_load(&lfo[i].at); const unsigned turn = atomic_load(&lfo[i].turn); gfx_fill(x + 6, q + 50, 118, 1, 0x3a4a4f); draw_wave(x + 6, q + 27, 116, 46, kind, am, turn, any ? ACC : 0x506065);
+        if (any) { int z = x + 6 + (int)(116 * at / (kind >= LW_STEPS ? 4 : 1)); gfx_disc(z + 1, q + 51 - 22 * am * l_wave(kind, at, turn), 5, HOT); } }
+    touched(y, y + 164);
 }
 static void draw_pages(int mode, int y0, const char *foot)
 {
     gfx_fill(0, y0, W, H - y0, BG); touched(y0, H); char t[96], a[40];
     if (!has(mode, page[mode])) page[mode] = 0; if (tiles[mode]) { draw_tiles(mode, y0); gfx_fill(0, H - 34, W, 34, PAN); txt(16, H - 26, foot, DIM); upd_draw(INK, DIM, ACC, BG); return; }
     const Page *p = here(); int wide = 0; for (int i = 0; i < PAGES; i++) if (has(mode, i)) wide += (int)strlen(pname(mode, i)) * 9 + 14; const int pad = wide > 624 ? 6 : 12; for (int i = 0, x = pad > 6 ? 12 : 4; i < PAGES && pages[mode][i].name; i++) { if (!has(mode, i)) continue; const char *nm = pname(mode, i); int w = (int)strlen(nm) * 9 + pad; if (i == page[mode]) gfx_fill(x, y0, w, 24, 0x2c4047); txt(x + pad / 2, y0 + 3, nm, is_b(mode, i) ? i == page[mode] ? OF_B : 0x7d73a0 : i == page[mode] ? ACC : DIM); x += w + (pad > 6 ? 2 : 0); }
-    /* two columns of settings, each with its slider */
-    int n = rows(p), c = curs[mode][page[mode]], lines = (n + 1) / 2, fit = (H - 34 - (y0 + 27)) / 37, top = c / 2 - fit / 2; if (top > lines - fit) top = lines - fit; if (top < 0) top = 0;
-    for (int i = 2 * top; i < n && i < 2 * (top + fit); i++) { int k = p->row[i], x = 10 + 311 * (i & 1), y = y0 + 27 + 37 * (i / 2 - top), on = i == c, used = in_use(k); const char *nm = title(k); if (k == P_MODE) nm = "What it does"; if (mode == M_FX && k == P_DRONE) nm = "Drone";
-        gfx_fill(x, y, 307, 35, on ? 0x2c4047 : PAN); if (on) gfx_fill(x, y, 4, 35, ACC); snprintf(t, sizeof t, "%c%s", nm[0] >= 'a' && nm[0] <= 'z' ? nm[0] - 32 : nm[0], nm + 1); txt(x + 12, y - 2, t, used ? on ? INK : 0xb4c0c0 : 0x506065); shown(k, a); txt(x + 12, y + 14, a, used ? ACC : 0x506065); if (moves(k) && atomic_load(&mv_by[k])) gfx_disc(x + 296, y + 9, 4, HOT);
-        if (par[k].step < 1 || k == P_TSEMI || k == P_OS1 || k == P_OS2 || k == P_RPITCH || k == P_RFORM || k == P_YSTEP2) { int bx = x + 164, bw = 130, z = (int)(bw * (g(k) - par[k].lo) / (par[k].hi - par[k].lo)); uint32_t q = used ? ACC : 0x506065; gfx_fill(bx, y + 23, bw, 4, BG); if (par[k].lo < 0) { int o = (int)(bw * -par[k].lo / (par[k].hi - par[k].lo)); gfx_fill(bx + (z < o ? z : o), y + 23, abs(z - o) + 1, 4, q); } else gfx_fill(bx, y + 23, z, 4, q); gfx_fill(bx + z - 2, y + 18, 5, 14, on ? INK : q); } }
-    if (lines > fit) gfx_fill(W - 6, y0 + 27 + 37 * fit * top / lines, 4, 37 * fit * fit / lines, 0x506065);
-    if (p->row[0] == P_LFO) draw_lfos(y0 + 27 + 37 * 4 + 6);
-    if (p->row[0] == P_ROUTE) draw_route(y0 + 27 + 37 * 3 + 6);
+    /* two rows of upright sliders */
+    int n = rows(p), c = curs[mode][page[mode]]; const int h = 162, y1 = y0 + 28; for (int i = 0; i < n && i < 2 * CELLS; i++) cell(10 + 89 * (i % CELLS), y1 + (h + 4) * (i / CELLS), h, p->row[i], i == c, in_use(p->row[i]));
+    if (p->row[0] == P_LFO) draw_lfos(99, y1 + h + 6); if (p->row[0] == P_ROUTE) draw_route(y1 + h + 10);
+    { int k = p->row[c]; const char *nm = k == P_MODE ? "What it does" : title(k), *w = about(k); shown(k, a); snprintf(t, sizeof t, "%c%s: %s", nm[0] >= 'a' && nm[0] <= 'z' ? nm[0] - 32 : nm[0], nm + 1, a); txt(16, y1 + 2 * (h + 4) - 1, t, in_use(k) ? ACC : DIM); snprintf(t, sizeof t, "%.67s", w); if (strlen(w) > 67) { char *q = strrchr(t, ' '); if (q) strcpy(q, " ..."); } txt(16, y1 + 2 * (h + 4) + 17, t, DIM); }
     gfx_fill(0, H - 34, W, 34, PAN); txt(16, H - 26, foot, DIM);
     if (pop) { int k = p->row[c]; const char *nm = title(k); draw_pop(k, k == P_MODE ? "What it does" : nm); }
     upd_draw(INK, DIM, ACC, BG);
@@ -597,10 +642,10 @@ static int uap_new;              /* a button has changed it */
 static void draw(void)
 {
     static int open, age; if (uap_is_open() || pre_open || open) { if (open == (uap_is_open() | pre_open << 1) && !uap_new && !all && ++age < 10) return; age = uap_new = 0; open = uap_is_open() | pre_open << 1; all = 1; }      /* its figures five times a second */
-    static uint32_t was; static int turn, last = -1; int mode = g(P_MODE), y0 = mode ? 156 : 98; const char *foot = note[0] && SDL_GetTicks() - note_t < 4000 ? note : tiles[mode] ? mode ? "A open  R1 synth  F1 phrase  SELECT hold: presets  MENU hold: audio" : "A open  R1 mic  SELECT hold: presets  MENU hold: audio" : "X/B change  L2 fine  L2+Y usual  A details  Y back";
+    static uint32_t was; static int turn, last = -1; int mode = g(P_MODE), y0 = !tiles[mode] ? PAGE_Y : mode ? 156 : 98; const char *foot = note[0] && SDL_GetTicks() - note_t < 4000 ? note : tiles[mode] ? mode ? "A open  R1 synth  F1 phrase  SELECT hold: presets  MENU hold: audio" : "A open  R1 mic  SELECT hold: presets  MENU hold: audio" : "X up  B down  L2 fine  L2+Y usual  A details  SELECT back";
     uint32_t h = 2166136261u; for (int i = 0; i < P_N; i++) { float v = g(i); h = mix(h, &v, 4); } for (int i = 0; i < P_N; i++) { int by = atomic_load(&mv_by[i]); float v = atomic_load(&mv_far[i]); h = mix(h, &by, 4); h = mix(h, &v, 4); } { for (int i = 0; i < LFOS; i++) { int q = atomic_load(&lfo[i].to); h = mix(h, &q, 4); for (int k = 0; k < 5; k++) { float v = atomic_load(&lfo[i].f[k]); h = mix(h, &v, 4); } } int q = (int)(atomic_load(&tempo_now) * 2); h = mix(h, &q, 4); } int st[] = {cal > CAL_OFF && cal < CAL_DONE ? (int)(SDL_GetTicks() - cal_t) / 1000 + 10 * cal : cal, tiles[mode], pop, pop_at, page[mode], curs[mode][page[mode]], atomic_load(&phrase_is), is_dm(atomic_load(&from_dev)), upd_box()}; h = mix(h, st, sizeof st); h = mix(h, foot, strlen(foot)); h = mix(h, to_name, strlen(to_name));
     if (all || h != was || mode != last) draw_pages(mode, y0, foot), was = h, turn = 0;
-    if (all || calm || !(turn++ & 1) || mode != last) { again_top(mode, y0); if (!tiles[mode] && !pop && !strcmp(pages[mode][page[mode]].name, "LFOS")) draw_lfos(y0 + 27 + 37 * 4 + 6); }
+    if (all || calm || !(turn++ & 1) || mode != last) { again_top(mode, y0); if (!tiles[mode] && !pop && !strcmp(pages[mode][page[mode]].name, "LFOS")) draw_lfos(99, y0 + 28 + 162 + 6); }
     if (pre_open) draw_presets(); if (uap_is_open()) draw_audio();
     last = mode;
 }
@@ -757,7 +802,7 @@ static void change(int k, const PnAction *a)
     if (k == P_PORT) { if (!a->repeat) next_port(a->dir); return; } int far_ = a->speed == PN_COARSE || a->mods & PN_BIT(PN_R2), choice = par[k].step >= 1 && par[k].hi - par[k].lo < 24.5f; if (choice && a->repeat && a->repeat % 3) return;        /* what is chosen by name goes by no faster than it can be read */
     set(k, g(k) + a->dir * (a->speed == PN_FINE ? fine(k) : par[k].step * (!far_ ? 1 : par[k].step < 1 ? 5 : k == P_TSEMI || k == P_OS1 || k == P_OS2 ? 12 : choice ? 1 : 4)));
 }
-/* the buttons, as in every brickio app (its docs/controls.md): the arrows move, A selects, X and B change, L2 is for fine steps. Y goes back */
+/* the buttons, as in every brickio app (its docs/controls.md): the arrows move, A selects, X and B change, L2 is for fine steps. SELECT goes back */
 static void act(const PnAction *a)
 {
     int m = g(P_MODE), *c = &curs[m][page[m]], n = rows(here()), cur = here()->row[*c], id[PAGES], np = 0, at = 0; for (int i = 0; i < PAGES; i++) if (has(m, i)) { if (i == page[m]) at = np; id[np++] = i; } if (!tiles[m] && !has(m, page[m])) page[m] = id[0], tiles[m] = 1;
@@ -766,14 +811,14 @@ static void act(const PnAction *a)
     if (tiles[m]) {
         if (a->kind == PN_MOVE) { int q = at + a->dx + a->dy * TILES; if (a->dy && (q < 0 || q >= np)) q = a->dy > 0 && at / TILES < (np - 1) / TILES ? np - 1 : at; page[m] = id[q < 0 ? 0 : q >= np ? np - 1 : q]; moved = 1; }
         if (a->kind == PN_PRESS) tiles[m] = 0, moved = 1; return; }
-    if (a->kind == PN_DICE) { if (a->repeat) return; if (!(a->mods & PN_BIT(PN_L2))) { if (pop) pop = 0; else tiles[m] = 1, moved = 1; return; }       /* Y: no dice here, but a step back. With L2: the usual */
+    if (a->kind == PN_DICE) { if (a->repeat) return; if (!(a->mods & PN_BIT(PN_L2))) return;       /* Y: no dice here, and by itself nothing, so that a slip does no harm. With L2: the usual */
         if (pop && pop_at == 1) atomic_store(&mv_by[cur], 0); else if (pop && pop_at == 2) atomic_store(&mv_far[cur], 0); else set(cur, usual(cur)), say("As usual"); dirty = 1; dirty_t = SDL_GetTicks(); return; }
     if (pop) { int mv = moves(cur), ln = mv ? 3 : 1, by = atomic_load(&mv_by[cur]);
         if (a->kind == PN_PRESS) { pop = 0; return; } if (a->kind == PN_MOVE && a->dy) { pop_at = (pop_at + a->dy + ln) % ln; return; } if (a->kind == PN_MOVE) { *c = (*c + a->dx + n) % n; pop_at = 0; return; } if (a->kind != PN_CHANGE) return;
         if (pop_at == 1) { if (a->repeat % 3) return; atomic_store(&mv_by[cur], (by + a->dir + MV_N) % MV_N); if (!by && atomic_load(&mv_far[cur]) == 0) atomic_store(&mv_far[cur], .5f); } else if (pop_at == 2) { float x = atomic_load(&mv_far[cur]) + a->dir * (a->speed == PN_FINE ? .01f : a->speed == PN_COARSE || a->mods & PN_BIT(PN_R2) ? .1f : .02f); atomic_store(&mv_far[cur], x < -1 ? -1 : x > 1 ? 1 : x); } else change(cur, a);
         dirty = 1; dirty_t = SDL_GetTicks(); if ((int)g(P_MODE) != m) pop = 0; return; }
-    if (a->kind == PN_MOVE) { moved = 1; if (a->dy < 0 && *c < 2) ; else if (a->dy) { int q = *c + 2 * a->dy; *c = q < n ? q : q / 2 == (n - 1) / 2 ? n - 1 : *c; }
-        else { int q = *c + a->dx; if (q >= 0 && q < n && q / 2 == *c / 2) *c = q; else if (!a->repeat) { int row = *c / 2; page[m] = id[(at + a->dx + np) % np]; n = rows(here()); q = 2 * row + (a->dx < 0); curs[m][page[m]] = q < n ? q : n - 1; } } }       /* past the side: the next page, on the same line */
+    if (a->kind == PN_MOVE) { moved = 1; if (a->dy) { int q = *c + CELLS * a->dy; *c = q < 0 ? *c : q < n ? q : *c / CELLS < (n - 1) / CELLS ? n - 1 : *c; }
+        else { int q = *c + a->dx; if (q >= 0 && q < n && q / CELLS == *c / CELLS) *c = q; else if (!a->repeat) { int row = *c / CELLS; page[m] = id[(at + a->dx + np) % np]; n = rows(here()); q = a->dx > 0 ? CELLS * row : CELLS * row + CELLS - 1; curs[m][page[m]] = q < n ? q : a->dx > 0 ? 0 : n - 1; } } }       /* past the side: the next page */
     if (a->kind == PN_CHANGE) change(cur, a);
     if (a->kind == PN_PRESS) { if (cur == P_CAL) cal_start(); else if (cur == P_SAVED && g(P_SAVED) > 0) phrase(); else pop = 1, pop_at = 0; }
 }
@@ -843,7 +888,7 @@ static void button(int k, int down)
     PnAction a; if (down && (uap_is_open() || pre_open)) { pn_release_all(&nav); other(k, 0); return; } if (down && upd_key(k)) return;
     if (k == BI_F1 || k == BI_F2) { if (down) phrase(); return; } if (to[k] && pn_button(&nav, to[k] - 1, down, SDL_GetTicks(), &a)) act(&a);
 }
-/* SELECT: a tap goes back to the icons, held it opens the presets */
+/* SELECT: a tap goes back, from the details to the page to the icons (and from them to the page again); held it opens the presets */
 static Uint32 sel_at; static void sel(int down) { if (down) { if (!other(BI_SELECT, 0)) sel_at = SDL_GetTicks() | 1; } else if (sel_at) { int m = g(P_MODE); sel_at = 0; if (pop) pop = 0; else tiles[m] = !tiles[m], moved = 1; } }
 static void sel_tick(void) { if (sel_at && SDL_GetTicks() - sel_at >= UAP_HOLD_MS) sel_at = 0, pre_show(); }
 /* what is playing, and how loud it comes and goes: a line at each change and every ten seconds, so that a log tells what was heard */
