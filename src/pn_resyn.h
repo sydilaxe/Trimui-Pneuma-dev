@@ -15,7 +15,7 @@ typedef struct {
     float blur;                        /* 0..1: how slowly each partial follows */
     float detail;                      /* 0..1: how many partials, the strongest first */
     float breath;                      /* 0..2 */
-    float harm, sub;                   /* 0..1: harmonics added over each note heard, and an octave under it */
+    float harm, sub[3];                /* 0..1: harmonics added over each note heard; and one, two and three octaves under it all: pn_oct makes them, not this */
     float pull; int scale, key; float tune[12];        /* 0..1: each partial towards the nearest note in the key, as tuned */
     int   freeze;
     int   nplay; float play[PR_VOICES], vol[PR_VOICES];        /* -1: by itself. Else the notes that play it, Hz, and how loud */
