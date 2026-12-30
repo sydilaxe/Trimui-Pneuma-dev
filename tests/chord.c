@@ -22,5 +22,8 @@ int main(void)
     hear(tri, 8, .4f, 1, &h, &e, &s); ok("triads: their notes", h > .97f, h); ok("and no others", e < .03f, e); ok("all there within 65 ms of the last chord", s < 65, s);
     hear(oct, 4, .6f, 1, &h, &e, &s); ok("an octave is two notes", h > .9f && e < .03f, h); hear(twe, 4, .6f, 1, &h, &e, &s); ok("so is a twelfth", h > .9f && e < .03f, h);
     hear(one, 8, .4f, 1, &h, &e, &s); ok("one note is one", h > .98f && e < .01f, e); hear(one, 8, .4f, 4, &h, &e, &s); ok("with a loud third harmonic too", h > .95f && e < .02f, e);
+    /* a harmonica's: the overtones the notes have in common are loud in themselves, and no notes */
+    { static const int hc[][5] = {{60, 64, 67}, {64, 67, 72}, {67, 72, 76}, {67, 71, 74}}; memset(x, 0, sizeof x); at = 0; for (int i = 0; i < 4; i++) { const int N = SR / 2; for (int k = 0; k < 3; k++) for (int o = 1; o < 16; o++) { const float f = hz(hc[i][k]) * o * (1 + .0015f * k), g = .05f * powf(o, -.6f) * (f > 900 && f < 2600 ? 1.5f : 1); if (f < 9000) for (int j = 0; j < N; j++) x[at + j] += g * fminf(1, fminf(j, N - j) / 480.f) * sinf(6.2831853f * fmodf(f * j / SR, 1) + o * o + k); } at += N; }
+        static Pb p; pb_init(&p); int hi = 0, n = 0; for (int i = 0; i + 64 <= at; i += 64) { pb_process(&p, x + i, 64, .05f, .004f); if (i % (SR / 2) < SR / 10) continue; for (int v = 0; v < PB_VOICES; v++) hi += p.hz[v] > 820; n++; } ok("a harmonica's chords have no made-up high notes, once begun", hi < .002f * n, hi / (float)n); }
     return bad > 0;
 }

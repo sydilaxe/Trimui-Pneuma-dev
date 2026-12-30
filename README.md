@@ -1,4 +1,4 @@
-# Pneuma 0.14.0
+# Pneuma 0.14.1
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -118,7 +118,7 @@ The meters beside the spectrum. Each can move any setting of the synthesis (**A*
 | **S** | s, sh, z, a hat, a scrape: hiss that comes suddenly, within 15 ms. The overtones of a reed or a string aren't hiss |
 | **voiced** | whether there is a voice or a note under it |
 
-*VOICE* has: **Brightness scale** (above), **Hear S sounds** (how readily; 0 is off), **S softer** (for the engines; your original sound keeps them) and **S in the vocoder** (noise for each s, so that words come through). Notes stop for an s, and resynthesis lets it through as it is.
+*VOICE* has: **Brightness scale** (above), **Hear S sounds** (how readily; 0 is off), **S softer** (for the engines; your original sound keeps them), **S in the vocoder** (noise for each s, so that words come through) and **S in the synth** (an s, a breath or a click is heard with the synth's and the instruments' notes at once, instead of a gap). Notes stop for an s, and resynthesis lets it through as it is.
 
 *NOTES*, **You play**: *didgeridoo, low drones* listens down to 45 Hz, and so does a *Lowest note* under C#2. The others stop at 70 Hz, where mains hum can't be taken for a note.
 

@@ -68,6 +68,8 @@ void pn_init(Pn*s){
 #define LIFT .55f
 #define FIRST .25f
 #define SECOND .25f
+#define HIGH 700.f                      /* over this a chord's common overtones are often loud by themselves: a note there has to stand out by so much more */
+#define MORE .4f
 #define CAP 1.2f
 #define LEAST .012f                    /* of the loudest: what can't be seen is taken to be this */
 static float near_(const float*pf,const float*p,int np,float t,float w,float least){float x=least;for(int k=0;k<np;k++)if(fabsf(pf[k]-t)<w&&p[k]>x)x=p[k];return x;}
@@ -103,9 +105,9 @@ int pn_pick(const float*pf,float*pa,int np,float*nf,float*na){
     }
     /* a note at a whole multiple of another is most often that one's overtone: believed only if it lifts what it shares. And where one was hidden so, it is added */
     for(int i=0;i<nn;i++)for(int j=0;j<nn;j++){float q=nf[i]/nf[j];int h=(int)(q+.5f);if(i==j||h<2||h>8||fabsf(q-h)>h*.012f)continue;
-        if(lifted(pf,p0,np,nf,nn,i,nf[i],top)<LIFT){for(int k=i;k<nn-1;k++)nf[k]=nf[k+1],na[k]=na[k+1];nn--;i--;break;}}
-    for(int j=0,had=nn;j<had;j++)for(int q=2;q<=4&&nn<PN_VOICES;q++){const float f=nf[j]*q;int k=0;for(;k<nn;k++)if(fabsf(nf[k]/f-1)<.03f)break;if(k<nn||f>2200)continue;if(q==4){for(k=0;k<nn;k++)if(fabsf(nf[k]/(nf[j]*2)-1)<.03f)break;if(k<nn)continue;}
-        if(lifted(pf,p0,np,nf,nn,-1,f,top)>LIFT){float best=0,at=f;for(k=0;k<np;k++)if(fabsf(pf[k]-f)<f*.018f&&p0[k]>best)best=p0[k],at=pf[k];nf[nn]=at;na[nn++]=best;}}
+        if(lifted(pf,p0,np,nf,nn,i,nf[i],top)<LIFT+(nf[i]>HIGH?MORE:0)){for(int k=i;k<nn-1;k++)nf[k]=nf[k+1],na[k]=na[k+1];nn--;i--;break;}}
+    for(int j=0,had=nn;j<had;j++)for(int q=2;q<=3&&nn<PN_VOICES;q++){const float f=nf[j]*q;int k=0;for(;k<nn;k++)if(fabsf(nf[k]/f-1)<.03f)break;if(k<nn||f>2200)continue;
+        if(lifted(pf,p0,np,nf,nn,-1,f,top)>LIFT+(f>HIGH?MORE:0)){float best=0,at=f;for(k=0;k<np;k++)if(fabsf(pf[k]-f)<f*.018f&&p0[k]>best)best=p0[k],at=pf[k];nf[nn]=at;na[nn++]=best;}}
     return nn;
 }
 /* ---- which notes: peaks, then the best-supported fundamental again and again ---- */

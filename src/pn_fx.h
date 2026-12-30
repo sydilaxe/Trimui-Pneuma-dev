@@ -37,7 +37,7 @@ typedef struct {
     float lo, hi;                      /* the instrument's lowest and highest note, Hz; 0: any */
     unsigned struck;                   /* for FX_PLAYED: the notes (bits) just begun */
     float wave;                        /* the slow wave, Hz */
-    float ready, soft, sing;           /* s sounds: how readily they are heard (0: not), how much softer they are for the engines, how much of them is noise in the vocoder */
+    float ready, soft, sing, spit;     /* s sounds: how readily they are heard (0: not), how much softer they are for the engines, how much of them is noise in the vocoder, and how much goes with the synth and the instruments as it came: they have no note for it */
     float sens, up, down;              /* the envelope follower: 0..1; its slew each way, 0..1 (py_rise; fx_slow) */
     int   nplay; float play[PY_VOICES], vol[PY_VOICES];        /* the notes, for FX_PLAYED and FX_DRONE */
 } FxParams;
