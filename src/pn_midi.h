@@ -9,9 +9,9 @@ typedef struct {
     float bend_range;                     /* semitones, as the synth has it: 48 for MPE, 2 for most mono synths */
     float bend_max;                       /* a note is started again when it has gone further than this */
     int steps;                            /* 1: a pitch that settles on another semitone is a new note (singing); 0: it is a bend */
-    int cc_volume, cc_breath, cc_bright, cc_throat, cc_jaw, cc_tongue;    /* -1 is off. jaw, tongue: the first two formants */
+    int cc_volume, cc_breath, cc_bright, cc_throat, cc_jaw, cc_tongue, cc_hiss;    /* -1 is off. jaw, tongue: the first two formants */
 } PmParams;
-#define PM_CCS 6
+#define PM_CCS 7
 typedef struct { int on[PN_VOICES], bend[PN_VOICES], press[PN_VOICES], still[PN_VOICES]; float prev[PN_VOICES]; int cc[PM_CCS], num[PM_CCS]; float vol; unsigned frame; } Pm;
 void pm_values(const Pm *, const PnHeard *, float out[PM_CCS]);         /* 0..1, in the order of PmParams */
 void pm_defaults(PmParams *, int mode);

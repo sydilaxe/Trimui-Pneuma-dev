@@ -2,6 +2,7 @@
 /* A difference function (as in YIN), each lag over the newest samples only, so that a high note needn't wait for a low one's window. */
 #include "pn_track.h"
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 #define R 12000.f
 #define LMIN 5
@@ -38,7 +39,10 @@
 #ifndef SLOW
 #define SLOW .08f
 #endif
-#define LMAX 172                       /* 70 Hz */
+#ifndef BITS
+#define BITS .2f                       /* how many more signs may differ than at the best: at this, the notes are the same as if every lag were summed */
+#endif
+#define LTOP 268                       /* 45 Hz, for one who plays that low; for the others 172, 70 Hz, where mains hum is under it all */
 /* one sample in four is enough, once nothing is left over 6 kHz: what is there would come back as low notes that nobody plays */
 #define TAPS 32
 static float fir[TAPS];
@@ -49,11 +53,18 @@ static char dbg[600];
 static int multiple(float q) { float k = rintf(q); return k >= 2 && fabsf(q - k) < .035f * k; }
 static void hear(Pt *s, float gate)
 {
-    float x[LMAX * 5 / 2 + 60], d[LMAX + 2] = {0}; const int N = sizeof x / sizeof *x; for (int i = 0; i < N; i++) x[i] = s->b[(s->w - 1 - i) & 1023];
+    const int LMAX = s->lo > 0 && s->lo < 68 ? LTOP - 1 : 172, N = LMAX * 5 / 2 + 60; float x[LTOP * 5 / 2 + 60], d[LTOP + 2] = {0}; for (int i = 0; i < N; i++) x[i] = s->b[(s->w - 1 - i) & 1023];
     const float cur = s->held > 8 && s->fresh <= 0 ? s->hz : 0, cur_ = cur > 0 ? 1 / cur : 0;      /* the note that is there: its octaves need better evidence than it does, or a new attack */
     float best = 1, hz = 0; int plain = 0, A = LMIN, Z = LMAX; if (s->hi > 0) A = (int)(R / s->hi / 1.03f); if (s->lo > 0) Z = (int)(R / s->lo * 1.03f) + 1; if (A < LMIN) A = LMIN; if (Z > LMAX) Z = LMAX;
     if (s->rms > gate) {
-        for (int L = LMIN - 1; L <= LMAX + 1; L++) { int W = L * 3 / 2 + 20; float a = 0, e = 1e-9f; for (int i = 0; i < W; i++) { float u = x[i], v = x[i + L], q = u - v; a += q * q; e += u * u + v * v; } d[L] = a / e; if (L >= A && L <= Z && d[L] < best) best = d[L]; }
+        /* first only the signs, 64 samples at a time (as bitstream autocorrelation does): how many differ, each lag from the start. Then the whole sum, but only
+         * for the lags where few do, those beside them, and those of the note that is there */
+        uint64_t b[(LTOP * 5 / 2 + 60) / 64 + 3] = {0}; unsigned char ask[LTOP + 6] = {0}; float bad[LTOP + 2], few = 1; for (int i = 0; i < N; i++) b[i >> 6] |= (uint64_t)(x[i] > 0) << (i & 63);
+        for (int L = LMIN - 1; L <= LMAX + 1; L++) { const int W = L * 3 / 2 + 20, w = L >> 6, r = L & 63; int c = 0; for (int i = 0; i * 64 < W; i++) { uint64_t q = b[i] ^ (r ? b[i + w] >> r | b[i + w + 1] << (64 - r) : b[i + w]); if (W - i * 64 < 64) q &= (1ull << (W - i * 64)) - 1; c += __builtin_popcountll(q); } bad[L] = (float)c / W; if (L >= A && L <= Z && bad[L] < few) few = bad[L]; }
+        for (int L = LMIN - 1; L <= LMAX + 1; L++) if (bad[L] <= few + BITS) ask[L] = 1;
+        if (cur > 0) { const float c = R * cur_; for (int k = 1; k < 12 && c * k < LMAX; k++) for (int L = (int)(c * k * .97f); L <= c * k * 1.03f + 1; L++) if (L >= LMIN - 1 && L <= LMAX + 1) ask[L] = 1; }
+        for (int L = LMIN - 1; L <= LMAX + 1; L++) { if (!(ask[L] || ask[L + 1] || ask[L + 2] || (L > 0 && ask[L - 1]) || (L > 1 && ask[L - 2]))) { d[L] = 1; continue; }
+            int W = L * 3 / 2 + 20; float a = 0, e = 1e-9f; for (int i = 0; i < W; i++) { float u = x[i], v = x[i + L], q = u - v; a += q * q; e += u * u + v * v; } d[L] = a / e; if (L >= A && L <= Z && d[L] < best) best = d[L]; }
         if (best < .16f * (s->ease > 0 ? s->ease : 1)) for (int L = A; L <= Z; L++) if (d[L] <= d[L - 1] && d[L] < d[L + 1]) {
             float c = L, m = 1, q0 = d[L - 1] - 2 * d[L] + d[L + 1], o = q0 > 1e-9f ? .5f * (d[L - 1] - d[L + 1]) / q0 : 0, low = d[L] - .25f * (d[L - 1] - d[L + 1]) * o; if (low > best + (cur > 0 && fabsf(log2f(R / c * cur_)) < .05f ? .16f : cur > 0 && multiple(R / c * cur_) ? .016f : .05f)) continue;      /* between the samples */
             c += o;
@@ -61,8 +72,10 @@ static void hear(Pt *s, float gate)
             /* how much there is at each multiple of this pitch. If nearly all of it is at every second (third ...) one, the note is that much higher. If there is
              * nothing at the pitch itself it is a chord, which repeats too, far under its notes; unless there is only one player */
             float p[21] = {0}, all = 1e-12f, w1 = 6.2831853f / c; int W = (int)(c * 2 + .5f), H = (int)(4900 * c / R); if (H > 20) H = 20; if (H < 1) H = 1; if (W > N) W = N;
-            { float y[LMAX * 2 + 4], cr = cosf(3.14159265f / W * 2), ci = sinf(3.14159265f / W * 2), u = 1, v = 0; for (int i = 0; i < W; i++) { y[i] = x[i] * (.5f - .5f * u); float t = u * cr - v * ci; v = u * ci + v * cr; u = t; }
-                for (int h = 1; h <= H; h++) { float k = 2 * cosf(w1 * h), g1 = 0, g2 = 0; for (int i = 0; i < W; i++) { float t = y[i] + k * g1 - g2; g2 = g1; g1 = t; } p[h] = g1 * g1 + g2 * g2 - k * g1 * g2; if (p[h] < 0) p[h] = 0; all += p[h]; } }
+            { float y[LTOP * 2 + 4], cr = cosf(3.14159265f / W * 2), ci = sinf(3.14159265f / W * 2), u = 1, v = 0; for (int i = 0; i < W; i++) { y[i] = x[i] * (.5f - .5f * u); float t = u * cr - v * ci; v = u * ci + v * cr; u = t; }
+                float g[2][20] = {{0}}, k[20]; const int Q = (H + 3) & ~3; for (int h = 0; h < Q; h++) k[h] = 2 * cosf(w1 * (h + 1));                   /* side by side, for the vector unit */
+                for (int i = 0; i < W; i++) { const float yi = y[i]; float *g1 = g[i & 1], *g2 = g[~i & 1]; for (int h = 0; h < Q; h++) g2[h] = yi + k[h] * g1[h] - g2[h]; }
+                for (int h = 0; h < H; h++) { const float u1 = g[W & 1][h], u2 = g[~W & 1][h]; float e = u1 * u1 + u2 * u2 - k[h] * u1 * u2; p[h + 1] = e < 0 ? 0 : e; all += p[h + 1]; } }
             int k = H < 6 ? H : 6; for (; k > 1; k--) { float q = 0; for (int h = k; h <= H; h += k) q += p[h]; float up = R * k / c, off = 1 - q / all; if (off < (cur > 0 && fabsf(log2f(up / cur)) < .05f ? .10f + NA * best : cur > 0 && multiple(up / cur) ? .008f + NB * best : TH + NA * best)) break; }
 #ifdef DBG
             { char *o = dbg; o += sprintf(o, "L %.2f best %.3f d %.3f k %d W %d H %d:", c, best, d[L], k, W, H); for (int h = 1; h <= H; h++) o += sprintf(o, " %.0f", 1000 * p[h] / all); }

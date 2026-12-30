@@ -23,10 +23,14 @@ static int struck(Fx *s, float gate, int k)
 }
 void fx_init(Fx *s) { memset(s, 0, sizeof *s); pr_init(&s->pr); prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_init(&s->pg); po_init(&s->po); po_init(&s->deep); pl_init(&s->pl); pt_start(&s->pt); pb_init(&s->pb); s->back = 0; atomic_store(&s->mid, 1); s->x.open = 1; pv_init(&s->x.pv); s->front = 2; atomic_store(&s->top, 440); atomic_store(&s->last, 220); s->mouth[0] = 500; s->mouth[1] = 1500; s->rng = 77; atomic_store(&s->hollow, .5f); }
 void fx_quiet(Fx *s) { prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_clear(&s->pg); po_init(&s->po); po_init(&s->deep); pl_init(&s->pl); s->gain = 0; }
+int fx_hiss(Fx *s, const FxParams *P, const float *in, float *top, int n)
+{
+    ph_process(&s->ph, in, n, s->pt.hz, P->ready, P->gate, top); atomic_store(&s->sib, s->ph.s); atomic_store(&s->mute, s->ph.u); return s->ph.held > 144;       /* 3 ms: a click is not an s */
+}
 void fx_listen(Fx *s, const FxParams *P, const Pn *in, unsigned at)
 {
     FxNews *o = &s->news[s->back]; const PnHeard *h = pn_heard(in); unsigned mid = at - PN_WINDOW / 2; float hz = atomic_load(&s->hist[mid / 256 & 63]);       /* the note as it was in the middle of the window */
-    PrParams R = P->R; R.freeze = P->freeze; R.nplay = -1; if (P->from) { R.nplay = P->nplay > PR_VOICES ? PR_VOICES : P->nplay; memcpy(R.play, P->play, sizeof R.play); memcpy(R.vol, P->vol, sizeof R.vol); }
+    PrParams R = P->R; R.hiss = atomic_load(&s->mute) > .5f; R.freeze = P->freeze; R.nplay = -1; if (P->from) { R.nplay = P->nplay > PR_VOICES ? PR_VOICES : P->nplay; memcpy(R.play, P->play, sizeof R.play); memcpy(R.vol, P->vol, sizeof R.vol); }
     const int fed = atomic_load(&s->fed); int many = fed || atomic_load(&s->many);
     /* only what an engine in use needs */
     if (P->resyn > 0) pr_analyse(&s->pr, &R, in, many ? -1 : hz, atomic_load(&s->hz), &o->r), o->r.follow = fed ? 0 : o->r.follow; else memset(&o->r, 0, sizeof o->r);
@@ -99,7 +103,7 @@ static void meet(Fx *s, const FxParams *P, int route, const float *you, float A[
     if (route >= FR_A_VOC_B && route <= FR_YOU_VOC) {        /* one's spectrum on the other: 24 bands, as in the vocoder engine */
         const int w = route != FR_B_VOC_A, both = route == FR_YOU_VOC; float (*say)[64] = w ? A : B, (*on)[64] = w ? B : A; float x[64] = {0}, c[64] = {0}, v[64];
         for (int j = 0; j < k; j++) { x[j] = .5f * (say[0][j] + say[1][j]); c[j] = .5f * (on[0][j] + on[1][j]); if (both) x[j] = you[j], c[j] += .5f * (A[0][j] + A[1][j]); float z = fabsf(c[j]); s->x.e[w] += (z - s->x.e[w]) * (z > s->x.e[w] ? .02f : .0004f); c[j] *= .25f / (s->x.e[w] + .004f); }
-        pv_process(&s->x.pv, x, c, 0, v, k);
+        pv_process(&s->x.pv, x, c, 0, P->sing * s->ph.s, v, k);
         for (int j = 0; j < k; j++) { s->x.amt += (P->depth - s->x.amt) * .001f; s->x.plain += (P->plain - s->x.plain) * .001f; float d = s->x.amt, u = 1 - d + s->x.plain; o[0][j] = 1.6f * d * v[j] + u * (ga * A[0][j] + gb * B[0][j]); o[1][j] = 1.6f * d * v[j] + u * (ga * A[1][j] + gb * B[1][j]); }
         return; }
     for (int j = 0; j < k; j++) {
@@ -128,15 +132,17 @@ void fx_join(Fx *s, const FxParams *P, int rt, const float *you, float A[2][64],
 void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, float *const *feed, int n)
 {
     for (int i = 0; i < n; i += 64) {
-        int k = n - i < 64 ? n - i : 64; const float *x = in + i; static _Thread_local float syn[64], raw[64], voc[64], l[64], r[64], g[64];
+        int k = n - i < 64 ? n - i : 64; const float *const as = in + i; static _Thread_local float over[64], soft[64]; const float ph0 = s->ph.s, pu0 = s->ph.u; const int mute = fx_hiss(s, P, as, over, k); const float *x = as;
+        if (P->soft > 0) { for (int j = 0; j < k; j++) { float t = (j + 1.f) / k; soft[j] = (as[j] - P->soft * (ph0 + (s->ph.s - ph0) * t) * over[j]) * (1 - .9f * P->soft * (pu0 + (s->ph.u - pu0) * t)); } x = soft; }       /* what the engines are given */
+        static _Thread_local float syn[64], raw[64], voc[64], l[64], r[64], g[64];
         if (atomic_load(&s->mid) & 4) { s->front = atomic_exchange(&s->mid, s->front) & 3; prr_new(&s->rr, &s->news[s->front].r); py_newtable(&s->py, s->news[s->front].table); }
-        const FxNews *w = &s->news[s->front]; s->pt.solo = !P->chords; s->pt.ease = s->pb.ease = P->ease; s->pt.firm = s->pb.firm = P->firm; s->pt.lo = s->pb.lo = P->lo; s->pt.hi = s->pb.hi = P->hi; pt_track(&s->pt, x, k, P->deaf ? 9 : P->gate); if (P->chords && !P->deaf) pb_process(&s->pb, x, k, s->pt.rms, P->gate); listen(s, P); unsigned at = atomic_load(&s->at) + k; atomic_store(&s->hist[at / 256 & 63], s->pt.out); atomic_store(&s->at, at);
+        const FxNews *w = &s->news[s->front]; s->pt.solo = !P->chords; s->pt.ease = s->pb.ease = P->ease; s->pt.firm = s->pb.firm = P->firm; s->pt.lo = s->pb.lo = P->lo; s->pt.hi = s->pb.hi = P->hi; pt_track(&s->pt, as, k, P->deaf ? 9 : P->gate); if (P->chords && !P->deaf) pb_process(&s->pb, as, k, s->pt.rms, P->gate); listen(s, P); if (mute) { /* only hidden: it goes on listening, so that a bright note taken for an s soon proves to be one */ s->pt.out = 0; for (int v = 0; v < PB_VOICES; v++) atomic_store(&s->note[v], 0); } if (s->ph.s < .25f || s->ph.held > 16800) s->br = s->pt.bright; unsigned at = atomic_load(&s->at) + k; atomic_store(&s->hist[at / 256 & 63], s->pt.out); atomic_store(&s->at, at);
         float hz = s->pt.out, one = 1, rms = s->pt.rms, to = rms > P->gate ? 1 : rms < .6f * P->gate ? 0 : s->gain > .5f; for (int j = 0; j < k; j++) { s->gain += (to - s->gain) * (to > s->gain ? .02f : .0015f); g[j] = s->gain; }
-        const float *nh = &hz, *nv = &one; int nn = 1; if (P->from) nh = P->play, nv = P->vol, nn = P->nplay; else if (s->chord) nh = s->pb.hz, nv = s->pb.amp, nn = PN_VOICES;
+        const float *nh = &hz, *nv = &one; int nn = 1; if (P->from) nh = P->play, nv = P->vol, nn = P->nplay; else if (mute) one = 0; else if (s->chord) nh = s->pb.hz, nv = s->pb.amp, nn = PN_VOICES;
         nn = score(s, P, &nh, &nv, nn, k); PyParams Y = P->Y; Y.follow = follow(s, P, x, k); for (int q = 0; q < 2; q++) s->mouth[q] += (w->form[q] > 0 ? w->form[q] - s->mouth[q] : 0) * .06f, Y.mouth[q] = s->mouth[q] * powf(2, P->R.formant / 12);
-        float top = 60; for (int v = 0; v < nn; v++) if (nh[v] * powf(2, P->Y.octave) > top) top = nh[v] * powf(2, P->Y.octave); atomic_store(&s->top, top); atomic_store(&s->hz, hz); atomic_store(&s->bright, s->pt.bright); atomic_store(&s->loud, rms); { float t = atomic_load(&s->slow) + P->wave * k / 48000; atomic_store(&s->slow, t - floorf(t)); }
+        float top = 60; for (int v = 0; v < nn; v++) if (nh[v] * powf(2, P->Y.octave) > top) top = nh[v] * powf(2, P->Y.octave); atomic_store(&s->top, top); atomic_store(&s->hz, hz); atomic_store(&s->bright, s->br); atomic_store(&s->loud, rms); { float t = atomic_load(&s->slow) + P->wave * k / 48000; atomic_store(&s->slow, t - floorf(t)); }
         float smooth = s->pt.out > 0 ? s->pt.out * .22f : 60; smooth = (smooth < 22 ? 22 : smooth > 70 ? 70 : smooth) * 6.2832f / 48000;        /* slower for a low note, whose own waves would pass for a flutter */
-        for (int j = 0; j < k; j++) { s->env += (fabsf(x[j]) - s->env) * smooth; s->ea += (s->env - s->ea) * smooth; s->eb += (s->ea - s->eb) * .0025f; float u = s->ea - s->eb; s->ed += (u * u - s->ed) * .0006f; s->em += (s->eb - s->em) * .0006f; }       /* rough: how much the loudness flutters, 20 to 70 times a second */
+        for (int j = 0; j < k; j++) { s->env += (fabsf(as[j]) - s->env) * smooth; s->ea += (s->env - s->ea) * smooth; s->eb += (s->ea - s->eb) * .0025f; float u = s->ea - s->eb; s->ed += (u * u - s->ed) * .0006f; s->em += (s->eb - s->em) * .0006f; }       /* rough: how much the loudness flutters, 20 to 70 times a second */
         { float q = s->em > 1e-4f ? 5 * sqrtf(s->ed) / s->em - .12f : 0; atomic_store(&s->rough, q < 0 ? 0 : q > 1 ? 1 : q); } if (hz > 0) atomic_store(&s->last, hz);
         int hit = struck(s, P->gate, k); if (hit) s->pt.fresh = 30; s->tongue = hit ? 0 : s->tongue < 1 << 20 ? s->tongue + k : s->tongue; Y.hit = (hit ? ~0u : 0) | (P->from == FX_PLAYED ? P->struck : 0);
         /* the resynthesis slides too: its one note, on the way */
@@ -151,20 +157,22 @@ void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, floa
             if (q == FL_RESYN && (want[1] > 0 || v[1] > 1e-4f)) { prr_render(&s->rr, &w->r, live, dst == FL_RESYN ? 0 : s->slid > 0 ? s->slid : hz, l, r, k);
                 /* the octaves under it, made of the sound itself, so that they come sooner; or of the resynthesis, if that is at another pitch */
                 const float *u = P->R.sub; if (u[0] + u[1] + u[2] > 0 || s->deep.lev[0] + s->deep.lev[1] + s->deep.lev[2] > 1e-4f) { PoParams o = {.under = {u[0], u[1], u[2]}, .tone = .75f}; float y[64], z[64] = {0}; const int made = dst == FL_RESYN || P->R.pitch != 0 || P->from || P->freeze || P->R.pull > 0; for (int j = 0; j < k; j++) y[j] = made ? .5f * (l[j] + r[j]) : x[j] * g[j]; po_process(&s->deep, &o, y, z, k); for (int j = 0; j < k; j++) l[j] += z[j], r[j] += z[j]; }
-                for (int j = 0; j < k; j++) { float t = v[1] + d[1] * j; E[q][0][j] = l[j] * t; E[q][1][j] = r[j] * t; } }
-            if ((q == FL_SYNTH || q == FL_VOC) && !played && (want[2] > 0 || v[2] > 1e-4f || want[3] > 0 || v[3] > 1e-4f)) { played = 1; if (dst == FL_SYNTH) Y.wave = PY_THRU; py_process(&s->py, &Y, nh, nv, nn, live, s->pt.bright, dst == FL_SYNTH ? sound : x, syn, raw, k); }
+                for (int j = 0; j < k; j++) { float t = v[1] + d[1] * j; E[q][0][j] = l[j] * t; E[q][1][j] = r[j] * t; }
+                /* an s has no partials, and the closer listening is late for it: it goes through as it came, until that has caught up */
+                if (dst != FL_RESYN && !P->from && !P->freeze && (pu0 > .01f || s->ph.u > .01f)) { const float gone = (14400 - s->ph.held) / 4800.f, br = (P->R.breath < 1.2f ? P->R.breath : 1.2f) * (gone < 0 ? 0 : gone > 1 ? 1 : gone); for (int j = 0; j < k; j++) { float y = x[j] * (pu0 + (s->ph.u - pu0) * (j + 1.f) / k) * (v[1] + d[1] * j) * br; E[q][0][j] += y; E[q][1][j] += y; } } }
+            if ((q == FL_SYNTH || q == FL_VOC) && !played && (want[2] > 0 || v[2] > 1e-4f || want[3] > 0 || v[3] > 1e-4f)) { played = 1; if (dst == FL_SYNTH) Y.wave = PY_THRU; py_process(&s->py, &Y, nh, nv, nn, live, s->br, dst == FL_SYNTH ? sound : x, syn, raw, k); }
             if (q == FL_SYNTH) for (int j = 0; j < k; j++) E[q][0][j] = E[q][1][j] = syn[j] * (v[2] + d[2] * j);
             if (q == FL_VOC && (want[3] > 0 || v[3] > 1e-4f)) { if (q == dst) for (int j = 0; j < k; j++) { float o = fabsf(in2[j]); s->x.e[0] += (o - s->x.e[0]) * (o > s->x.e[0] ? .02f : .0004f); in2[j] *= .25f / (s->x.e[0] + .004f); }       /* at an even level, as the oscillators are */
-                pv_process(&s->pv, x, q == dst ? in2 : raw, P->R.formant, voc, k); for (int j = 0; j < k; j++) voc[j] *= g[j], E[q][0][j] = E[q][1][j] = voc[j] * (v[3] + d[3] * j); }
-            if (q >= FL_INST && P->inst) { int t = q - FL_INST; float to = P->instr[t], v0 = s->x.iv[t], dv = (to - v0) * .2f / k; if (to > 0 || v0 > 1e-4f) { P->inst(t, nh, nv, nn, live, s->pt.bright, Y.hit, E[q][0], E[q][1], k); for (int j = 0; j < k; j++) { float u = v0 + dv * j; E[q][0][j] *= u; E[q][1][j] *= u; } s->x.iv[t] = v0 + dv * k; } }
+                pv_process(&s->pv, x, q == dst ? in2 : raw, P->R.formant, P->sing * s->ph.s, voc, k); for (int j = 0; j < k; j++) voc[j] *= g[j], E[q][0][j] = E[q][1][j] = voc[j] * (v[3] + d[3] * j); }
+            if (q >= FL_INST && P->inst) { int t = q - FL_INST; float to = P->instr[t], v0 = s->x.iv[t], dv = (to - v0) * .2f / k; if (to > 0 || v0 > 1e-4f) { P->inst(t, nh, nv, nn, live, s->br, Y.hit, E[q][0], E[q][1], k); for (int j = 0; j < k; j++) { float u = v0 + dv * j; E[q][0][j] *= u; E[q][1][j] *= u; } s->x.iv[t] = v0 + dv * k; } }
             if (q == FL_FILT) { float v0 = s->x.filt, dv = (P->filt - v0) * .2f / k, note = 0; if (P->filt > 0 || v0 > 1e-4f) { for (int j = 0; j < k; j++) { E[q][0][j] = q == dst ? E[src][0][j] : x[j]; E[q][1][j] = q == dst ? E[src][1][j] : x[j]; } for (int i_ = 0; i_ < nn && note < 20; i_++) note = nh[i_];
                     pl_process(&s->pl, &P->V, x, 0, note, s->gain > .5f, Y.hit != 0, E[q][0], E[q][1], k); for (int j = 0; j < k; j++) { E[q][0][j] *= v0 + dv * j; E[q][1][j] *= v0 + dv * j; } s->x.filt = v0 + dv * k; } }
             if (q == FL_OCT) { float v0 = s->x.oct, dv = (P->oct - v0) * .2f / k; if (P->oct > 0 || v0 > 1e-4f) { po_process(&s->po, &P->O, sound, E[q][0], k); for (int j = 0; j < k; j++) E[q][1][j] = E[q][0][j] *= v0 + dv * j; s->x.oct = v0 + dv * k; } }
             if (q == FL_GRAINS) { PgParams G = P->G; G.hold = P->freeze; if (G.tick >= 0) G.tick = G.tick >= i && G.tick < i + k ? G.tick - i : -1; pg_process(&s->pg, &G, sound, E[q][0], E[q][1], k); } }
-        if (feed) for (int j = 0; j < k; j++) { feed[FX_OWN][i + j] = x[j], feed[FX_RESYN][i + j] = .5f * (l[j] + r[j]), feed[FX_SYNTH][i + j] = syn[j], feed[FX_VOC][i + j] = voc[j]; }
+        if (feed) for (int j = 0; j < k; j++) { feed[FX_OWN][i + j] = as[j], feed[FX_RESYN][i + j] = .5f * (l[j] + r[j]), feed[FX_SYNTH][i + j] = syn[j], feed[FX_VOC][i + j] = voc[j]; }
         static _Thread_local float o[2][64], rest[2][64]; const int first = P->a; for (int c = 0; c < 2; c++) for (int j = 0; j < k; j++) { rest[c][j] = 0; for (int q = 1; q < FL_N; q++) if (q != first) rest[c][j] += E[q][c][j]; }
         fx_join(s, P, rt, x, E[first], now ? E[P->b] : rest, o[0], o[1], k);
-        for (int j = 0; j < k; j++) { float a = x[j] * (v[0] + d[0] * j); L[i + j] += a + o[0][j]; R[i + j] += a + o[1][j]; }
+        for (int j = 0; j < k; j++) { float a = as[j] * (v[0] + d[0] * j); L[i + j] += a + o[0][j]; R[i + j] += a + o[1][j]; }
         for (int q = 0; q < 4; q++) s->lv[q] = v[q] + d[q] * k;
     }
 }

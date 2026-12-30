@@ -20,10 +20,13 @@ typedef struct {
     float gate;    /* linear input level under which nothing is made; 0 is off */
     int   freeze;  /* 1 holds the moment */
     int   listen;  /* 1: only hear, make no sound */
+    float hiss;    /* 0..1: how much of the sound is an s, from who hears it sooner (pn_hiss); mute: and no voice is under it. Then no note, and the rest stays as it was */
+    int   mute;
+    float note;    /* Hz: the note, from who follows the one there is more closely (pn_track); 0: as heard here */
     float marks;   /* how readily the formants move; 0: the usual, 1 */
 } PnParams;
 /* what the last frame heard (a frame is 512 samples, 10.7 ms). A voice keeps its slot while its note lasts. */
-typedef struct { unsigned frame; int n; float hz[PN_VOICES], amp[PN_VOICES]; float level, bright, throat, air, form[2], sure; } PnHeard;       /* form: the first two formants, Hz (jaw and tongue, in a voice); they stay where they were in silence */
+typedef struct { unsigned frame; int n; float hz[PN_VOICES], amp[PN_VOICES]; float level, bright, throat, air, form[2], sure, hiss; } PnHeard;       /* hiss: PnParams' own; throat: how bright the middle, 350 to 3200 Hz, is; bright: how far the overtones reach, for that note, against what this player's do. form: the first two formants, Hz (jaw and tongue, in a voice); they stay where they were in silence */
 typedef struct Pn Pn;
 unsigned pn_size(void);
 void pn_init(Pn *);

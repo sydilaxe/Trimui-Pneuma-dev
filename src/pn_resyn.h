@@ -17,7 +17,7 @@ typedef struct {
     float breath;                      /* 0..2 */
     float harm, sub[3];                /* 0..1: harmonics added over each note heard; and one, two and three octaves under it all: pn_oct makes them, not this */
     float pull; int scale, key; float tune[12];        /* 0..1: each partial towards the nearest note in the key, as tuned */
-    int   freeze;
+    int   freeze, hiss;                /* hiss: an s, with no note in it */
     int   nplay; float play[PR_VOICES], vol[PR_VOICES];        /* -1: by itself. Else the notes that play it, Hz, and how loud */
 } PrParams;
 typedef struct { int n; float f[PN_PARTIALS], a[PN_PARTIALS], noise[PN_NBANDS], hz[PN_VOICES], amp[PN_VOICES], f0, rms; } PrFrame;
