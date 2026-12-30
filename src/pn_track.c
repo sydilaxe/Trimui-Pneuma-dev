@@ -54,7 +54,7 @@ static void hear(Pt *s, float gate)
     float best = 1, hz = 0; int plain = 0, A = LMIN, Z = LMAX; if (s->hi > 0) A = (int)(R / s->hi / 1.03f); if (s->lo > 0) Z = (int)(R / s->lo * 1.03f) + 1; if (A < LMIN) A = LMIN; if (Z > LMAX) Z = LMAX;
     if (s->rms > gate) {
         for (int L = LMIN - 1; L <= LMAX + 1; L++) { int W = L * 3 / 2 + 20; float a = 0, e = 1e-9f; for (int i = 0; i < W; i++) { float u = x[i], v = x[i + L], q = u - v; a += q * q; e += u * u + v * v; } d[L] = a / e; if (L >= A && L <= Z && d[L] < best) best = d[L]; }
-        if (best < .16f) for (int L = A; L <= Z; L++) if (d[L] <= d[L - 1] && d[L] < d[L + 1]) {
+        if (best < .16f * (s->ease > 0 ? s->ease : 1)) for (int L = A; L <= Z; L++) if (d[L] <= d[L - 1] && d[L] < d[L + 1]) {
             float c = L, m = 1, q0 = d[L - 1] - 2 * d[L] + d[L + 1], o = q0 > 1e-9f ? .5f * (d[L - 1] - d[L + 1]) / q0 : 0, low = d[L] - .25f * (d[L - 1] - d[L + 1]) * o; if (low > best + (cur > 0 && fabsf(log2f(R / c * cur_)) < .05f ? .16f : cur > 0 && multiple(R / c * cur_) ? .016f : .05f)) continue;      /* between the samples */
             c += o;
             for (int k = 2; c * (m + 1) < 60 && k < 12; k++) { int g = (int)lrintf(c * k); if (g > LMAX - 2) break; int b = g; for (int j = g - 1; j <= g + 1; j++) if (d[j] < d[b]) b = j; if (d[b] > best + .12f || d[b - 1] < d[b] || d[b + 1] < d[b]) break; float q = d[b - 1] - 2 * d[b] + d[b + 1], y = b + (q > 1e-9f ? .5f * (d[b - 1] - d[b + 1]) / q : 0); c = y / k; m = k; }     /* a short period, measured over several */
@@ -72,7 +72,7 @@ static void hear(Pt *s, float gate)
             break; }
     }
     s->sure = hz > 0 ? 1 - best : 0;                             /* how exactly the wave repeats: near 1 for one note, sliding or not */
-    if (hz <= 0) { if (++s->miss > (s->rms > gate ? 12 : 3)) s->hz = 0, s->held = 0, s->base = 0; s->seen = 0; return; }
+    if (hz <= 0) { if (++s->miss > (s->rms > gate ? 12 : 3) + 3 * (s->firm > 0 ? s->firm : 0)) s->hz = 0, s->held = 0, s->base = 0; s->seen = 0; return; }
     s->miss = 0;
     float off = s->hz > 0 ? log2f(hz / s->hz) : 9;
     if (fabsf(off) > .045f && s->held > 8) {             /* somewhere else, after a note that had settled: is that one still there? (Not asked when the new one is a whole multiple of it: that always fits) */
@@ -87,7 +87,7 @@ static void hear(Pt *s, float gate)
                 if (v[b] <= v[b - 1] && v[b] <= v[b + 1] && v[b] < .2f) { float k = v[b - 1] - 2 * v[b] + v[b + 1], y = L0 + b - 2 + (k > 1e-9f ? .5f * (v[b - 1] - v[b + 1]) / k : 0), h = R * m / y; if (fabsf(log2f(h / hz)) < .06f) hz = h; } } }
         off = fabsf(log2f(hz / s->hz)); float a = off * 25; s->hz += (hz - s->hz) * (a > .5f ? .5f : a < SLOW ? SLOW : a); s->seen = 0; }      /* small differences are noise and are smoothed; larger ones are the player's and are followed */
     else if (s->seen && fabsf(log2f(hz / s->cand)) < .03f) { int leap = s->fresh <= 0 && s->base > 0 && (multiple(hz / s->base) || multiple(s->base / hz));       /* an octave (or three, or four times) with no attack: seldom played, often misheard */
-        if (++s->seen >= (leap ? plain ? LEAP1 : LEAP2 : s->flick > 1.2f ? DOUBT : s->held > 8 ? 3 : 2)) s->hz = hz, s->seen = 0, s->held = 0, s->flick += 1; }           /* a jump: believed when it is said again */
+        if (++s->seen >= (leap ? plain ? LEAP1 : LEAP2 : s->flick > 1.2f ? DOUBT : s->held > 8 ? 3 : 2) + (leap ? 6 : s->held > 8 ? 4 : 1) * (s->firm > 0 ? s->firm : 0) - (s->firm < 0 && (leap || s->held > 8))) s->hz = hz, s->seen = 0, s->held = 0, s->flick += 1; }           /* a jump: believed when it is said again */
     else s->seen = 1;
     s->cand = hz;
 }

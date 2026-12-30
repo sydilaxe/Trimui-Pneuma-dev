@@ -1,20 +1,45 @@
-# Pneuma 0.9.1
+# Pneuma 0.10.0
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
-Two areas; L1 goes from one to the other.
+Two areas; R1 goes from one to the other.
 
 | | |
 |---|---|
-| **WIND CONTROLLER** | Clarinet, sax, flute and free reed, and thirteen electronic instruments, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
+| **MPE / WIND** | One engine or two, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
 | **MIC** | A synthesis effect driven by an acoustic sound (a harmonica, a wind, a voice, a field recording), and MIDI from what it hears |
 
-A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back the usual. **SELECT** opens a setting: finer steps, what it does, and in the synthesis what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave or the envelope follower; *How far*). **SELECT held** opens the presets. START silences. **MENU**: a tap leaves, held for half a second it opens the audio settings. Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
+Each area opens on **icons**, one for each page: MIX, GRAINS, FILTER and so on. Which there are goes by the engines chosen, never more than eleven; a second engine adds its own, in violet, and ROUTING. The buttons are those of [BrickIO's standard](https://github.com/sydilaxe/brickio-dev/blob/main/docs/controls.md):
+
+| | |
+|---|---|
+| **Arrows** | move: among the icons, and in a page among its settings, two columns of them. Past the side is the next page |
+| **A** | selects: opens a page, then the details of a setting: what it does and, in the synthesis, what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave, the envelope follower or an LFO; *How far*) |
+| **X / B** | change a value up / down. Held, they go on, and faster. With **L2** held: fine steps. With **R2**: big ones |
+| **Y** | back: from the details to the page, to the icons (BrickIO's standard has dice there). With **L2** held: the usual value |
+| **F1** or **F2** | a phrase: record, play round, live again |
+| **SELECT** | a tap: the icons and back. Held: the presets |
+| **L1** held | freezes the mic's sound |
+| **START** | silence |
+| **MENU** | a tap leaves. Held: the audio settings |
+
+Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
 
 ### Presets
 Hold SELECT for half a second. The first line keeps the sound you have now, under a name (a name is there already; A changes it). On a preset: A loads it and leaves the list open, so you can try one after another while you play; X twice saves over it; Y renames it; L1 twice deletes it. The second line puts everything back as it was when you opened the list. The wind controller, *taken apart* and *synthesis* have a list each. A preset is the sound: the instrument or engines, all their settings and what moves them, the key and the tuning. Ports, MIDI, gates and *You play* stay as they are. They are small text files in `MUOS/application/Pneuma/presets`, to copy and share; an update leaves them alone.
 
-### Electronic instruments for a wind controller or a DM48X
-After the four wind instruments, *Instrument* has thirteen electronic ones. Each note answers to its own breath, bend and brightness, and breath changes how it sounds, not only how loud it is. Up to eight notes.
+### The engines
+One library for both areas; each engine brings its own pages. Choose A and, if you like, B, under ENGINES or MIX. The settings of an engine are the same in either area, and a preset has those of the engines it uses.
+
+| | played by a controller | made from the mic |
+|---|---|---|
+| **Polyphonic and mono synth**: plain waveforms to west coast (OSC, FILTER, ENV) | yes | yes, by the notes it hears, MIDI or a drone |
+| **Clarinet, sax, flute, free reed**, and the thirteen electronic instruments below | yes | yes |
+| **Grains** | of engine A | of your sound, or of engine A |
+| **Octaves**: one, two and three down, and two voices shifted by any interval | of engine A | of your sound, or of engine A |
+| **Resynthesis**, **vocoder** | in ROUTING, one engine can vocode the other, and your voice both | yes |
+
+### Electronic instruments
+There are thirteen. Each note answers to its own breath, bend and brightness, and breath changes how it sounds, not only how loud it is. Up to eight notes.
 
 | | Soft breath | Hard breath |
 |---|---|---|
@@ -26,30 +51,67 @@ After the four wind instruments, *Instrument* has thirteen electronic ones. Each
 
 And eight engines of [DM48 Engine](https://github.com/sydilaxe/organelle-DM48xEngine-dev), rebuilt from the Organelle patch and measured against it, with its four main knobs: **FERAL** (raw, kicked by puffs), **VOLT** (folded saws), **HALO** (blooming tones and ringing breath), **UNDER** (subharmonics), **VELVET** (warm saws), **LYRA** (two oscillators bending each other), **DOOM** (the same into a dirty chain), **FRASIL** (a drifting choir).
 
-Each has up to four settings of its own, and keeps them as you leave them; Y puts back the usual. *Tail* is how long notes ring on (20 ms to 8 s). *Notes rub together* stirs in a warm growl between notes that are blown together; one alone never changes. *Dirt*, *Brightness*, *Breath noise*, *Vibrato* and *Space* work on all of them. Left stick across (Brick Pro): the first of its own settings.
+Each has up to four settings of its own, and keeps them as you leave them; L2 + Y puts back the usual. *Tail* is how long notes ring on (20 ms to 8 s). *Notes rub together* stirs in a warm growl between notes that are blown together; one alone never changes. *Dirt*, *Brightness*, *Breath noise*, *Vibrato* and *Space* work on all of them. Left stick across (Brick Pro): the first of its own settings.
 
 ### The mic: synthesis
-*MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of sixteen starting points, from *fold by breath* to *crushed bass*.
-- **Resynthesis**: the sound built again from up to 48 partials and 16 bands of breath. Pitch and formants move apart from each other; harmonics or an octave can be added, partials spread, blurred or pulled to a key.
+*MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of twenty-two starting points, from *fold by breath* to *slow wash* and *ringing twin*.
+- **Resynthesis**: the sound built again from up to 48 partials and 16 bands of breath. Pitch and formants move apart from each other; harmonics can be added, and one, two and three octaves under, in any mix, made of your own sound (as *Octaves* does), partials spread, blurred or pulled to a key.
 - **Vocoder**: the sound's spectrum on the synth's oscillators.
-- **Polyphonic synth**, six voices, and **mono synth**, the lightest of them. Loudness plays it; loudness and brightness open the filter.
+- **Polyphonic synth**, up to eight voices, and **mono synth**, the lightest of them. Loudness plays it; loudness and brightness open the filter.
   - *OSC*: the waveform can be *made from the sound* (its harmonics as they are now; *Keep its waveform* holds on to them), *the sound itself*, FM or ring modulation by the sound, saw, square, pulse, wide saws, FM, noise, or **west coast**: sine, triangle, square, saw and your sound's own wave, one into the next (*Morph*), bent by a sine at a ratio of the note (*FM*, *FM ratio*, *FM feedback*). *Fold* and *Symmetry* fold any of them. And a second oscillator.
   - *FILTER*: drive (warm, fold, crush); four poles in eight kinds, or *your mouth*, shaped by your two formants; a low-pass gate.
   - *ENV*: an **envelope** for the filter (how far, attack, decay, sustain, release), started by each note, or by the sound getting loud with *the sound itself*. Tonguing the same note again starts it too. With *Legato* a slurred note doesn't. And an **envelope follower**: your loudness, with a sensitivity and a slew each way (the longest it takes to rise and to fall). It opens or closes the filter, and *Moved by: the envelope follower* puts it on any other setting. The bar at the top right shows it.
 - **Grains**: a cloud from the last few seconds.
+  - *Grain length* from 4 ms, a buzz, to 4 s, a wash. *Grain density*: how many sound at once, from one with long gaps to 32. *Grain sync*: they start on the beat, from 8 bars to 1/32, with a MIDI clock or *Tempo* (LFOS), and the density says how many together. *Grain crossfade*: the whole grain, a quick one of a few ms, or none, whose hard edges click. *Stereo spread*. *Reach back*: from now to 5 s ago.
+  - Pitch: *Grain semitones*, three octaves down to three up (R2: an octave a step); *Spread over octaves* sends each grain to an octave of its own, up to three away; *Pitch scatter* puts each a little off, from a chorus to a cluster. And under each grain another one, two and three octaves lower, each as loud as you like.
+  - A long grain takes as long to swell, and one played faster needs more sound than it lasts: at three octaves up a grain is 1.5 s at most.
+- **Octaves**, in the manner of a POG or a Pitch Fork: one, two and three octaves down, each as loud as you like, and two voices shifted by up to three octaves either way (R2: an octave a step), with a glide. It doesn't look for notes: it splits the sound into 120 narrow bands and turns each partial slower or faster. So chords work, and it follows 5 to 12 ms behind, the later the lower. Two notes a tone apart low down can melt into one. *Octaves' tone*: rounder and darker.
+- **ROUTING**, with two engines: what A and B do to each other, with a picture of it. Any two can.
+  - *A + B*, a mix, is the usual. *A ring B*: their sums and differences. *A AM B*, *B AM A*: one shakes the other's loudness. *A FM B*, *B FM A*: one bends the other's pitch. *A cross B*: each bends the other. *A vocodes B*, *B vocodes A*: one's spectrum on the other. *You vocode A + B*: yours on both. *A into B*, *B into A*: one is made from the other in place of your sound, such as grains of the synth, or grains through the synth's filter.
+  - *Mix, A to B*: how much of each; *Modulation depth*; *Modulator tone*, lower for a rounder modulator and a clearer result; *A and B plain, beside it*.
+  - *Into*: the resynthesis can be made from another engine too (grains rebuilt from their partials, a little later). An instrument has no way in, nor the synth from the vocoder, which plays on it.
+- **LFOS**: eight. Each has a setting it goes to, an amount (below 0 the other way up), a wave (sine, triangle, ramps, square, random steps, random and smooth), a speed from 50 s long to 20 a second, and where it starts. Or in *sync*, from 8 bars to 1/32, dotted and triplets too: with a MIDI clock from any port, else with *Tempo*. For more than one setting, choose the LFO under *Moved by* in their details. They work in the MPE area too, on the instruments' own settings as well.
 - *NOTES*: *Harmony* adds notes in the key (a third, a fifth, both, a sixth or an octave under); *One after another* plays them in turn.
 - *NOTES*, *You play*: the instrument. It then listens only for notes that one can play, and for one at a time where it has no chords: fewer wrong octaves.
 - **Portamento** (*NOTES*): the time from one note to the next, which smooths small steps too; between all notes, or slurred ones only, where a tongued note starts on its own pitch. **Legato**: a slurred note only changes the pitch, and nothing starts again. The wind instruments have a portamento of their own (*SOUND*).
 - *Notes from*: what it hears, MIDI (say, a DM48X), or a drone, for sounds with no pitch.
-- **X records a phrase** of the sound (up to 30 s); X again plays it round in place of the mic, through whichever engines are chosen, so you hear every change as you make it; X again goes back to live. It works in *taken apart* too. Each phrase is kept in the app's folder on the card, `MUOS/application/Pneuma/phrases`: the sound as it came in (`phrase 001.wav`) and the settings it was played with (`phrase 001.txt`). *SETUP*, *Play a saved one* plays them again, and any other .wav you put there, up to 30 s; *Save each phrase* turns the keeping off. For the resynthesis alone, *SETUP*, *X records*: *partials* keeps it (up to 20 s) in a form that *Phrase speed* can slow down, stop or turn round. Hold R1 to freeze.
+- **F1 (or F2) records a phrase** of the sound (up to 30 s); again plays it round in place of the mic, through whichever engines are chosen, so you hear every change as you make it; and again goes back to live. It works in *taken apart* too. Each phrase is kept in the app's folder on the card, `MUOS/application/Pneuma/phrases`: the sound as it came in (`phrase 001.wav`) and the settings it was played with (`phrase 001.txt`). *SETUP*, *Play a saved one* plays them again, and any other .wav you put there, up to 30 s; *Save each phrase* turns the keeping off. For the resynthesis alone, *SETUP*, *F1 records*: *partials* keeps it (up to 20 s) in a form that *Phrase speed* can slow down, stop or turn round. Hold L1 to freeze.
 - **How soon it sounds**, in tests, without the interface's own time: the sound itself 1 ms, MIDI or a drone 3-7 ms, a single note 9-18 ms (from middle C up; a period or two longer lower down), all of a chord's notes 17 ms (around G5) to 36 (C4) and 57 (C3). *Chords too* off keeps it to single notes, and is lighter.
 - Sticks (Brick Pro): left formants / added harmonics, right shape / filter.
+
+### If it hears the wrong notes: SETUP
+- **Calibrate**: A, then follow it: be quiet, play your loudest, then your lowest and your highest note. It sets *Mic trim*, *Gate*, *Lowest note* and *Highest note*, which you can also set yourself.
+- *Steadiness*: up if notes jump; each step waits some 11 ms longer for a new one. *Sensitivity*: up for a faint, breathy or rough sound, down if noise has notes. *Formant speed*: how readily the red lines, and what they move, follow.
 
 ### The mic: taken apart
 Tone and breath on their own, body size, a replacement sound that follows notes, chords and bends, freeze, a hall for the breath alone. It comes 64 ms late: hear yourself straight from the interface.
 
 ### MIDI from the mic
-Notes and chords (up to four) with their bends, as MPE, one note or chords on one channel, and six CCs for the whole sound, each on any number or off: loudness 11, breath noise 2, brightness 74, throat 71, first formant (jaw) 16, second formant (tongue) 17. Formants are found best in a low voice, under about A3; higher up the harmonics are too far apart to show them.
+Notes and chords (up to four) with their bends, as MPE, one note or chords on one channel, and six CCs for the whole sound, each on any number or off: loudness 11, breath noise 2, brightness 74, throat 71, first formant (jaw) 16, second formant (tongue) 17. Formants are found best in a low voice, under about A3; higher up the harmonics are too far apart to show them, so they move slowly there, and their red lines fade.
+
+### Korg nanoKONTROL Studio and nanoKEY Studio
+Plug one in and its knobs and sliders have the settings that matter, with the controller numbers it came with; nothing to set up. The foot of the screen names each as it moves. A knob takes a setting up only from where it stands, so nothing jumps: if they are apart, it says which way to turn. What they send isn't played, and doesn't go on to other ports.
+
+**nanoKONTROL Studio.** For five scenes, write `controllers/Pneuma.nktrl_st_set` to it with Korg's KONTROL Editor (it replaces what is in the controller: save that first). As it came, it has the first.
+
+| Scene | | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 Perform | knobs | Filter | Resonance | Grain length | Grain density | Grain semitones | Modulation depth | Formants | Blur |
+| | sliders | Original | Resynthesis | Synth | Vocoder | Grains | Portamento | Release | Mix, A to B |
+| 2 Grains | knobs | Length | Density | Crossfade | Stereo spread | Reach back | Semitones | Over octaves | Scatter |
+| | sliders | Original | Grains | 1 octave under | 2 under | 3 under | Modulation depth | Modulator tone | A and B plain |
+| 3 Synth | knobs | Morph | FM | FM ratio | FM feedback | Shape | Fold | Symmetry | Second oscillator |
+| | sliders | Filter | Resonance | Loudness opens | Brightness opens | Low-pass gate | Drive | Attack | Release |
+| 4 Resynth | knobs | Pitch | Formants | Harmonics | Spread | Blur | Detail | Breath | To the key |
+| | sliders | Original | Resynthesis | 1 octave under | 2 under | 3 under | Vocoder | Phrase speed | Portamento |
+| 5 MPE / wind | knobs | Own 1 | Own 2 | Own 3 | Own 4 | Tail | Rub together | Vibrato | Space |
+| | sliders | Level of A | Brightness | Breath noise | Growl, dirt | Portamento | Level of B | Modulation depth | A and B plain |
+
+In the MPE / WIND area scenes 2 and 3 work when grains or a synth are chosen; otherwise it is the fifth. Buttons: **S** opens a page; **M** 1-5 engine A, **Select** 1-5 engine B, 6 none (resynthesis, vocoder, poly, mono, grains); **R** the first eight routings; Play or Rec a phrase; Stop silence; Cycle freeze; Track the next page; Marker < > the next sound or instrument; Marker set the presets.
+
+**nanoKEY Studio.** Its knobs go with the page that is open (GRAINS, OSC, FILTER, ENV, RESYNTH, ROUTING); elsewhere they are scene 1's. The touch pad: modulation depth across, the filter upwards (the instrument's first two settings in the other area). The keys play. For the eight pads write `controllers/Pneuma.nanokey_st_set` to it: 1-5 engine A, 6 phrase, 7 freeze while held, 8 silence.
+
+Made from the controllers' own set files and tested with their messages, not yet with the controllers.
 
 ### MIDI in and out
 - **MPE in.** *MPE coming in*: "when it says so" follows the sender's MPE set-up message (either zone, its bend ranges); "yes" is for a sender that doesn't send one (it reads all of channels 2-16 as notes). Each note has its own bend, breath (pressure, CC 11 or CC 2) and brightness (CC 74); the master channel's bend, breath and brightness act on all of them.
@@ -70,6 +132,8 @@ Notes and chords (up to four) with their bends, as MPE, one note or chords on on
 
 ### Audio settings
 Hold MENU: the interface for output and input, the pair of channels to use, the buffer, and how it runs (the delay, dropouts). **MORE** has a test of the round trip (with a cable from output to input), the driver, the audio mode and Wi-Fi. Choices are kept for each interface. *IN CH* is the pair the mic is on; the mix starts at *OUT CH*, and the pedal outputs follow it.
+
+If the interface leaves USB, a line across the top says so until it is back, and it is taken up again by itself. `log.txt` in the app's folder has the time, what the system said about it, what was playing and how loud it came in and went out. It is written afresh at each start: copy it before that to send it.
 
 While Pneuma runs, the sound has a processor core of its own, the processor runs at full speed, and Wi-Fi goes off once it has looked for an update; all of it is put back when you leave. `export PN_WIFI=1` in `launch.sh` keeps Wi-Fi on. The package has a newer USB audio driver for interfaces that suit it. If a run with it ends badly the next start uses the built-in one, until you choose the newer one again under MORE.
 

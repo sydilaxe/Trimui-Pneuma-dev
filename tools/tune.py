@@ -4,7 +4,7 @@ root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 C=np.ctypeslib
 def build():
     open('/tmp/pwt.c','w').write('#include "pn_wind.h"\n#include <stdlib.h>\nvoid *mk(void){PwSynth*s=malloc(sizeof*s);pw_init(s);return s;}\nvoid run(void*s,int model,float bright,float air,int note,int breath,float*L,float*R,int n,int poly){PwParams p;pw_defaults(&p);p.model=model;p.bright=bright;p.air=air;p.vibrato=0;p.space=0;pw_init(s);unsigned char a[2]={0xd0,breath},m[3]={0x90,note,100};pw_midi(s,&p,a,2);pw_midi(s,&p,m,3);pw_process(s,&p,L,R,n);}\n')
-    so=f'/tmp/pw{os.getpid()}_{build.n}.so';build.n+=1;subprocess.run(['gcc','-O2','-shared','-fPIC','-I',root+'/src','-o',so,'/tmp/pwt.c',root+'/src/pn_wind.c',root+'/src/pn_elec.c',root+'/src/pn_dm48.c',root+'/src/pn_mpe.c','-lm'],check=True);return ctypes.CDLL(so)
+    so=f'/tmp/pw{os.getpid()}_{build.n}.so';build.n+=1;subprocess.run(['gcc','-O2','-shared','-fPIC','-I',root+'/src','-o',so,'/tmp/pwt.c',root+'/src/pn_wind.c',root+'/src/pn_elec.c',root+'/src/pn_synth.c',root+'/src/pn_split.c',root+'/src/pn_dm48.c',root+'/src/pn_mpe.c','-lm'],check=True);return ctypes.CDLL(so)
 build.n=0
 def pitch(x,f):      # the strongest repeat near the note, by autocorrelation
     x=x-x.mean();X=np.fft.rfft(x,2*len(x));r=np.fft.irfft(abs(X)**2);lo,hi=int(48000/f/1.18),int(48000/f*1.18)+2;k=lo+r[lo:hi].argmax();a,b,c=r[k-1:k+2];return 48000/(k+.5*(a-c)/(a-2*b+c)),r[k]/r[0]

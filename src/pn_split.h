@@ -20,9 +20,10 @@ typedef struct {
     float gate;    /* linear input level under which nothing is made; 0 is off */
     int   freeze;  /* 1 holds the moment */
     int   listen;  /* 1: only hear, make no sound */
+    float marks;   /* how readily the formants move; 0: the usual, 1 */
 } PnParams;
 /* what the last frame heard (a frame is 512 samples, 10.7 ms). A voice keeps its slot while its note lasts. */
-typedef struct { unsigned frame; int n; float hz[PN_VOICES], amp[PN_VOICES]; float level, bright, throat, air, form[2]; } PnHeard;       /* form: the first two formants, Hz (jaw and tongue, in a voice); they stay where they were in silence */
+typedef struct { unsigned frame; int n; float hz[PN_VOICES], amp[PN_VOICES]; float level, bright, throat, air, form[2], sure; } PnHeard;       /* form: the first two formants, Hz (jaw and tongue, in a voice); they stay where they were in silence */
 typedef struct Pn Pn;
 unsigned pn_size(void);
 void pn_init(Pn *);

@@ -36,16 +36,16 @@ static void look(Pb *s, float level, float gate)
     for (int b = 0; b < PB_BANDS; b++) { float x = s->re[2][b], y = s->im[2][b], qr = x * s->lr[b] + y * s->li[b], qi = y * s->lr[b] - x * s->li[b], r = qr * s->cr[b] - qi * s->ci[b], i = qr * s->ci[b] + qi * s->cr[b]; f[b] = s->fc[b] + atan2f(i, r) * R / (6.2831853f * HOP); a[b] = 2 * sqrtf(x * x + y * y); s->lr[b] = x; s->li[b] = y; if (a[b] > top) top = a[b]; }
     if (level > gate) { for (int b = 1; b < PB_BANDS - 1; b++) if (a[b] >= a[b - 1] && a[b] > a[b + 1] && a[b] > .03f * top && fabsf(f[b] / s->fc[b] - 1) < .05f) pf[np] = f[b], s->pa[np] = a[b], pa[np++] = a[b]; nn = pn_pick(pf, pa, np, nf, na); }
     { float p = 0; for (int i = 0; i < np; i++) p += .5f * s->pa[i] * s->pa[i]; p /= s->e2 + 1e-12f; s->pure += ((p > 1 ? 1 : p) - s->pure) * .3f; }
-    if (s->pure < PURE) nn = 0;
+    if (s->pure < PURE / (s->ease > 0 ? s->ease : 1)) nn = 0; const int more = s->firm > 0 ? s->firm : 0;
     if (s->hi > 0) { int j = 0; for (int i = 0; i < nn; i++) if (nf[i] > s->lo / 1.03f && nf[i] < s->hi * 1.03f) nf[j] = nf[i], na[j++] = na[i]; nn = j; }
     s->np = np; int used[PN_VOICES] = {0}; s->n = 0;
     for (int v = 0; v < PB_VOICES; v++) if (s->age[v]) { int b = -1; float bd = .05f; for (int i = 0; i < nn; i++) if (!used[i]) { float d = fabsf(log2f(nf[i] / s->nf[v])); if (d < bd) bd = d, b = i; }
-        if (b >= 0) { used[b] = 1; float d = fabsf(log2f(nf[b] / s->nf[v])) * 40; s->nf[v] += (nf[b] - s->nf[v]) * (d > .6f ? .6f : d < .2f ? .2f : d); s->na[v] = na[b]; if (s->age[v] < 1000) s->age[v]++; s->miss[v] = 0; } else if (!s->on[v] || ++s->miss[v] > (s->age[v] > OLD ? STAY : 3)) s->age[v] = s->miss[v] = s->on[v] = 0; }
+        if (b >= 0) { used[b] = 1; float d = fabsf(log2f(nf[b] / s->nf[v])) * 40; s->nf[v] += (nf[b] - s->nf[v]) * (d > .6f ? .6f : d < .2f ? .2f : d); s->na[v] = na[b]; if (s->age[v] < 1000) s->age[v]++; s->miss[v] = 0; } else if (!s->on[v] || ++s->miss[v] > (s->age[v] > OLD ? STAY : 3) + 2 * more) s->age[v] = s->miss[v] = s->on[v] = 0; }
     for (int i = 0; i < nn; i++) if (!used[i]) for (int v = 0; v < PB_VOICES; v++) if (!s->age[v]) { s->age[v] = 1; s->nf[v] = nf[i]; s->na[v] = na[i]; break; }
     /* from silence a note is believed at once (three looks); beside others only when it is strong or has lasted: overtones and echoes flash */
     float t = 1e-9f; int were = 0; for (int v = 0; v < PB_VOICES; v++) if (s->age[v] >= SAID && s->na[v] > t) t = s->na[v];
     for (int v = 0; v < PB_VOICES; v++) if (s->on[v] && s->age[v] > OLD) were = 1;
-    for (int v = 0; v < PB_VOICES; v++) { if (!s->on[v] && s->age[v] >= (were ? s->na[v] > .5f * t ? SAID + 3 : LATE : SAID)) s->on[v] = 1; int on = s->on[v] && s->age[v]; s->hz[v] = on ? s->nf[v] : 0; s->amp[v] = on ? sqrtf(s->na[v] / t) : 0; if (s->amp[v] > 1) s->amp[v] = 1; s->n += on; }
+    for (int v = 0; v < PB_VOICES; v++) { if (!s->on[v] && s->age[v] >= (were ? s->na[v] > .5f * t ? SAID + 3 : LATE : SAID) + 3 * more) s->on[v] = 1; int on = s->on[v] && s->age[v]; s->hz[v] = on ? s->nf[v] : 0; s->amp[v] = on ? sqrtf(s->na[v] / t) : 0; if (s->amp[v] > 1) s->amp[v] = 1; s->n += on; }
 }
 float pb_explains(const Pb *s, float hz, float *better)
 {

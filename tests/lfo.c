@@ -1,0 +1,25 @@
+/* for tests: the LFOs, free and in time with a clock; what they do to a setting; kept and read back; and the calibration, played to by hand */
+#define main app_main
+#include "../src/main.c"
+#undef main
+static int bad; static void ok(const char *w, int k) { printf("%s %s\n", k ? "ok  " : "FAIL", w); bad += !k; }
+static uint64_t now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000ull + t.tv_nsec; }
+int main(void)
+{
+    load(); fx_init(&fx); set(P_MODE, 2); set(P_ENGINE, E_POLY); set(P_ENGINE2, E_INST + PW_MODELS + PX_OWN); set(P_YCUT, .5f); page[2] = 0; l_list(); ok("there are places to go", l_ids_n > 25 && l_place(P_YCUT) && l_place(P_N + 5) && !l_place(P_TSIZE));
+    set(P_LFO, 2); lfo_take(); set(P_LTO, l_place(P_YCUT)); set(P_LAMT, .5f); set(P_LSPEED, .5665f);       /* one a second */
+    float lo = 9, hi = -9; int up = 0; float was = 0; for (int i = 0; i < 48000 * 4 / 64; i++) { lfos(64); float v = gm(P_YCUT); if (v < lo) lo = v; if (v > hi) hi = v; float w = atomic_load(&lfo[1].now); if (was < 0 && w >= 0) up++; was = w; } char t[90]; snprintf(t, sizeof t, "half an amount swings the filter by a quarter each way (%.2f to %.2f), once a second (%d in 4)", lo, hi, up); ok(t, fabsf(lo - .25f) < .02f && fabsf(hi - .75f) < .02f && (up == 4 || up == 3));
+    ok("and leaves the others alone", gm(P_YRES) == g(P_YRES)); set(P_LFO, 5); lfo_take(); set(P_LTO, l_place(P_N + 5)); set(P_LAMT, 1); lfos(64); PwParams p; FxParams f; fx_params(&f); float a = 9, b = -9; for (int i = 0; i < 3000; i++) { lfos(64); inst_params(&p, 1, &f); if (p.own[0] < a) a = p.own[0]; if (p.own[0] > b) b = p.own[0]; } ok("an instrument's own setting moves too", b - a > .5f);
+    atomic_store(&mv_by[P_YRES], MV_LFO + 1); atomic_store(&mv_far[P_YRES], .5f); a = 9, b = -9; for (int i = 0; i < 3000; i++) { lfos(64); float v = gm(P_YRES); if (v < a) a = v; if (v > b) b = v; } ok("one LFO moves another setting, by its Moved by", b - a > .45f);
+    /* a clock at 100: two bars of it, in real time. A wave a beat long comes round on the beat */
+    set(P_LFO, 1); lfo_take(); set(P_LSYNC, 9); set(P_LSHAPE, LW_UP); uint64_t t0 = now_ns(), next = t0 + 1000000; clocked(0, 0xfa, -1, t0, 0); int ticks = 0; double worst = 0; int seen = 0, off = 0;
+    while (ticks < 24 * 6) { uint64_t n = now_ns(); if (n >= next) { clocked(0, 0xf8, -1, next, 0); ticks++; next = t0 + 1000000 + (uint64_t)(ticks * 60e9 / 100 / 24); } static uint64_t last; if (n - last >= 1333333) { last = n; lfos(64); if (ticks > 60) { double beat = (n - t0 - 1000000) * 1e-9 * 100 / 60, w = .5 + .5 * atomic_load(&lfo[0].now), e = beat - floor(beat) - w; e -= rint(e); if (w > .1 && w < .9) { seen++; if (fabs(e) > worst) worst = fabs(e); if (fabs(e) * 600 > 12) off++; } } } usleep(200); }
+    snprintf(t, sizeof t, "in time with a MIDI clock at 100: %.1f heard, within 12 ms %d times in %d (worst %.0f)", atomic_load(&tempo_now), seen - off, seen, worst * 600); ok(t, fabsf(atomic_load(&tempo_now) - 100) < 1.5f && off * 20 < seen && seen > 100);       /* (a busy test machine holds it up now and then) */
+    /* grains in time: at 120, an eighth is 12000 samples. The LFO left free, its clock gone */
+    { static float x[64], l[64], rr[64]; set(P_TSYNC, 12); set(P_TEMPO, 120); set(P_TSIZE, .35f); usleep(1100000); int start[40], c = 0; float still = 1000; for (int b = 0; b < 48000 * 4 / 64; b++) { for (int i = 0; i < 64; i++) x[i] = .1f * sinf((b * 64 + i) * .06f), l[i] = rr[i] = 0; lfos(64); FxParams q = {.a = FL_GRAINS, .G = {.amount = 1, .size = .35f, .fade = .3f, .dense = .5f, .wide = 1, .sync = 1, .tick = grain_tick}, .gate = .001f, .deaf = 1}; fx_play(&fx, &q, x, l, rr, 0, 64); for (int i = 0; i < 64; i++) { float e = fabsf(l[i]) + fabsf(rr[i]); if (e > 1e-5f && still > 200 && c < 40) start[c++] = b * 64 + i; still = e > 1e-5f ? 0 : still + 1; } }
+        int even = c > 8; for (int i = 3; i < c; i++) if (abs(start[i] - start[i - 1] - 12000) > 80) even = 0; snprintf(t, sizeof t, "grains on every eighth: %d starts in 4 s", c); ok(t, even && c >= 14 && c <= 17); }
+    set(P_LFO, 2); lfo_take(); save(); lfo_usual(); load(); ok("kept", atomic_load(&lfo[1].to) == P_YCUT && atomic_load(&lfo[4].to) == P_N + 5 && atomic_load(&lfo[0].f[2]) == 9 && atomic_load(&mv_by[P_YRES]) == MV_LFO + 1);
+    /* the calibration: 3 s of room, 4 of playing, then an A and an A two octaves over it */
+    cal_start(); calm = 0; Uint32 at = SDL_GetTicks(); while (cal != CAL_DONE && cal != CAL_OFF && SDL_GetTicks() - at < 20000) { Uint32 q = SDL_GetTicks() - cal_t; atomic_store(&m_in, (cal == CAL_QUIET ? .004f : .1f) * powf(10, g(P_TRIM) / 20)); atomic_store(&h_hz[0], cal == CAL_NOTES ? q < 4000 ? 220 : 880 : 0); cal_tick(); SDL_Delay(20); }
+    snprintf(t, sizeof t, "calibrated: trim %+d dB, gate %.2f, notes %d to %d", (int)g(P_TRIM), g(P_GATE), (int)g(P_LOW), (int)g(P_HIGH)); ok(t, cal == CAL_DONE && (int)g(P_TRIM) == 14 && g(P_GATE) > .15f && g(P_GATE) < .5f && (int)g(P_LOW) == 56 && (int)g(P_HIGH) == 82); fflush(stdout); _exit(bad);
+}

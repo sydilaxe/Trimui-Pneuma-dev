@@ -8,7 +8,7 @@ enum { PF_LOW, PF_SOFTLOW, PF_BAND, PF_WIDE, PF_SOFTHIGH, PF_HIGH, PF_NOTCH, PF_
 enum { PD_WARM, PD_FOLD, PD_CRUSH, PD_KINDS };
 extern const char *const py_filters[PF_KINDS], *const py_dirts[PD_KINDS];
 #define PY_HARM 32
-#define PY_VOICES 6
+#define PY_VOICES 8
 enum { PY_SOURCE, PY_THRU, PY_SAW, PY_SQUARE, PY_PULSE, PY_WIDE, PY_FM, PY_SOUNDFM, PY_RING, PY_NOISE, PY_WEST, PY_WAVES };
 extern const char *const py_waves[PY_WAVES];
 typedef struct {
