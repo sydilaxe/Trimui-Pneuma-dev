@@ -37,6 +37,7 @@ static void look(Pb *s, float level, float gate)
     if (level > gate) { for (int b = 1; b < PB_BANDS - 1; b++) if (a[b] >= a[b - 1] && a[b] > a[b + 1] && a[b] > .03f * top && fabsf(f[b] / s->fc[b] - 1) < .05f) pf[np] = f[b], s->pa[np] = a[b], pa[np++] = a[b]; nn = pn_pick(pf, pa, np, nf, na); }
     { float p = 0; for (int i = 0; i < np; i++) p += .5f * s->pa[i] * s->pa[i]; p /= s->e2 + 1e-12f; s->pure += ((p > 1 ? 1 : p) - s->pure) * .3f; }
     if (s->pure < PURE) nn = 0;
+    if (s->hi > 0) { int j = 0; for (int i = 0; i < nn; i++) if (nf[i] > s->lo / 1.03f && nf[i] < s->hi * 1.03f) nf[j] = nf[i], na[j++] = na[i]; nn = j; }
     s->np = np; int used[PN_VOICES] = {0}; s->n = 0;
     for (int v = 0; v < PB_VOICES; v++) if (s->age[v]) { int b = -1; float bd = .05f; for (int i = 0; i < nn; i++) if (!used[i]) { float d = fabsf(log2f(nf[i] / s->nf[v])); if (d < bd) bd = d, b = i; }
         if (b >= 0) { used[b] = 1; float d = fabsf(log2f(nf[b] / s->nf[v])) * 40; s->nf[v] += (nf[b] - s->nf[v]) * (d > .6f ? .6f : d < .2f ? .2f : d); s->na[v] = na[b]; if (s->age[v] < 1000) s->age[v]++; s->miss[v] = 0; } else if (!s->on[v] || ++s->miss[v] > (s->age[v] > OLD ? STAY : 3)) s->age[v] = s->miss[v] = s->on[v] = 0; }

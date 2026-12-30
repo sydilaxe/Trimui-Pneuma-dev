@@ -1,4 +1,4 @@
-# Pneuma 0.7
+# Pneuma 0.8
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. **Not yet run on a Brick.**
 
 Two areas; L1 goes from one to the other.
@@ -17,11 +17,13 @@ A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back
 - **Polyphonic synth**, six voices, and **mono synth**, the lightest of them. Loudness plays it; loudness and brightness open the filter.
   - *OSC*: the waveform can be *made from the sound* (its harmonics as they are now; *Keep its waveform* holds on to them), *the sound itself*, FM or ring modulation by the sound, saw, square, pulse, wide saws, FM, noise, or **west coast**: sine, triangle, square, saw and your sound's own wave, one into the next (*Morph*), bent by a sine at a ratio of the note (*FM*, *FM ratio*, *FM feedback*). *Fold* and *Symmetry* fold any of them. And a second oscillator.
   - *FILTER*: drive (warm, fold, crush); four poles in eight kinds, or *your mouth*, shaped by your two formants; a low-pass gate.
-  - *ENV*: an **envelope** for the filter (how far, attack, decay, sustain, release), started by each note, or by the sound getting loud with *the sound itself*. With *Glide* it starts after a gap, or at every note with *Slurred notes start it*. And an **envelope follower**: your loudness, with a sensitivity and a slew each way (the longest it takes to rise and to fall). It opens or closes the filter, and *Moved by: the envelope follower* puts it on any other setting. The bar at the top right shows it.
+  - *ENV*: an **envelope** for the filter (how far, attack, decay, sustain, release), started by each note, or by the sound getting loud with *the sound itself*. Tonguing the same note again starts it too. With *Legato* a slurred note doesn't. And an **envelope follower**: your loudness, with a sensitivity and a slew each way (the longest it takes to rise and to fall). It opens or closes the filter, and *Moved by: the envelope follower* puts it on any other setting. The bar at the top right shows it.
 - **Grains**: a cloud from the last few seconds.
 - *NOTES*: *Harmony* adds notes in the key (a third, a fifth, both, a sixth or an octave under); *One after another* plays them in turn.
+- *NOTES*, *You play*: the instrument. It then listens only for notes that one can play, and for one at a time where it has no chords: fewer wrong octaves.
+- **Portamento** (*NOTES*): the time from one note to the next, which smooths small steps too; between all notes, or slurred ones only, where a tongued note starts on its own pitch. **Legato**: a slurred note only changes the pitch, and nothing starts again. The wind instruments have a portamento of their own (*SOUND*).
 - *Notes from*: what it hears, MIDI (say, a DM48X), or a drone, for sounds with no pitch.
-- X records a phrase (up to 20 s), X again plays it round at any speed, X again goes back to live. Hold R1 to freeze.
+- **X records a phrase** of the sound (up to 30 s); X again plays it round in place of the mic, through whichever engines are chosen, so you hear every change as you make it; X again goes back to live. It works in *taken apart* too. For the resynthesis alone, *SETUP*, *X records*: *partials* keeps it (up to 20 s) in a form that *Phrase speed* can slow down, stop or turn round. Hold R1 to freeze.
 - **How soon it sounds**, in tests, without the interface's own time: the sound itself 1 ms, MIDI or a drone 3-7 ms, a single note 9-18 ms (from middle C up; a period or two longer lower down), all of a chord's notes 17 ms (around G5) to 36 (C4) and 57 (C3). *Chords too* off keeps it to single notes, and is lighter.
 - Sticks (Brick Pro): left formants / added harmonics, right shape / filter.
 

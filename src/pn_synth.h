@@ -17,7 +17,9 @@ typedef struct {
     float cutoff, res;                 /* 0..1 */
     float loud, bright;                /* 0..1: how far the sound's loudness and brightness open the filter */
     float attack, release;             /* 0..1: 3 ms to 1 s, 10 ms to 5 s */
-    float glide;                       /* 0: each new note is a new voice, and the last one rings out; else one voice slides, up to 1 s */
+    float glide;                       /* portamento, 0..1 (py_slide). 0 and no legato: each new note is a new voice, and the last one rings out; else one voice goes from note to note */
+    int   legato, onlyslur;            /* legato: a slurred note doesn't start again, only its pitch changes; onlyslur: portamento between slurred notes, not to one that was tongued */
+    int   hit;                         /* the notes (bits) that are being struck now, whether their pitch changes or not */
     int   voices;                      /* 1..PY_VOICES */
     int   wave2; float step2, mix2;    /* a second oscillator: its waveform, how many semitones from the first, 0..1 how much of it */
     int   filter;                      /* PF_ */
@@ -27,11 +29,12 @@ typedef struct {
     float morph, fm, ratio, feedback;  /* morph 0..1; ratio of the modulator to the note */
     float fold, symmetry;              /* 0..1: any waveform through a folder, sin(k x + s) */
     float gate;                        /* 0..1: quieter is duller too, as in a low-pass gate */
-    float env, attack2, decay, sustain, release2; int slurred;       /* the filter's envelope: how far, -1..1; its times (py_rise, py_fall); 0..1; 1: a slurred note starts it too */
+    float env, attack2, decay, sustain, release2;       /* the filter's envelope: how far, -1..1; its times (py_rise, py_fall); 0..1 */
     float open, follow;                /* the envelope follower opens the filter, -1..1; where it is, 0..1 */
 } PyParams;
-typedef struct { struct { float f, to, a, ph[5], ph2[5], lfo, z[4], q, fe, of; int stage; struct { float pm, m1, m2; } w[2]; int slot; } v[PY_VOICES]; int of[PY_VOICES], next, loud; float fo, lev, br, kept[PY_VOICES]; int every[PY_VOICES]; float tap[5], comp; unsigned rng; float tab[2][1025]; int now, fade; } Py;
+typedef struct { struct { float f, to, a, ph[5], ph2[5], lfo, z[4], q, fe, of; int stage, quick; float up[8], down[8], x0[2], px[2]; struct { float pm, m1, m2; } w[2]; int slot; } v[PY_VOICES]; int of[PY_VOICES], next, loud, since; float fo, lev, br, kept[PY_VOICES]; int every[PY_VOICES]; float tap[5], comp; unsigned rng; float tab[2][1025]; int now, fade; } Py;
 typedef struct { float harm[PY_HARM]; } PyWave;
+float py_slide(float);                 /* 0..1 to seconds, to get nearly there: 20 ms to 2 s */
 float py_rise(float), py_fall(float);      /* 0..1 to seconds: at once, or 1 ms to 2 s; 10 ms to 3 s */
 void py_init(Py *);
 void py_wave(PyWave *, const Pn *, float hz, float top, float *table /* [1025] */, int keep);       /* by the thread that listens: the waveform of what is heard now. top: the highest note to play it at; keep: the one it has is kept, whatever is heard */

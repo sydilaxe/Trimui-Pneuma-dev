@@ -13,6 +13,14 @@ static float follow(Fx *s, const FxParams *P, const float *x, int k)
     d = to - y; t = d > 0 ? py_rise(P->up) : fx_slow(P->down); if (t > 0) { float m = k / (48000 * t); d = d > m ? m : d < -m ? -m : d; }
     atomic_store(&s->follow, y += d); return y;
 }
+/* a note struck: the loudness (smoothed over the note's own waves) comes up quickly from a dip, however shallow. A flutter or a growl is not a row of
+ * notes, so then the dip has to be deep */
+static int struck(Fx *s, float gate, int k)
+{
+    float L = 20 * log10f(s->ea * 1.5f + 1e-6f), t = k / 48000.f; int hit = 0; s->growl += (atomic_load(&s->rough) - s->growl) * t * 4;
+    if (s->hold > 0) { s->hold -= t; if (L > s->low) s->low = L; } else { s->low += 25 * t; if (L < s->low) s->low = L; if (L > s->was && L - s->low > (s->growl > .3f ? 14 : 4.5f) && L > 20 * log10f(gate + 1e-6f)) hit = 1, s->hold = .06f, s->low = L; }
+    s->was = L; if (hit) atomic_fetch_add(&s->hits, 1); return hit;
+}
 void fx_init(Fx *s) { memset(s, 0, sizeof *s); pr_init(&s->pr); prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_init(&s->pg); pt_start(&s->pt); pb_init(&s->pb); s->back = 0; atomic_store(&s->mid, 1); s->front = 2; atomic_store(&s->top, 440); atomic_store(&s->last, 220); s->mouth[0] = 500; s->mouth[1] = 1500; s->rng = 77; atomic_store(&s->hollow, .5f); }
 void fx_quiet(Fx *s) { prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_clear(&s->pg); s->gain = 0; }
 void fx_listen(Fx *s, const FxParams *P, const Pn *in, unsigned at)
@@ -78,7 +86,7 @@ void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, floa
     for (int i = 0; i < n; i += 64) {
         int k = n - i < 64 ? n - i : 64; const float *x = in + i; static _Thread_local float syn[64], raw[64], voc[64], l[64], r[64], g[64];
         if (atomic_load(&s->mid) & 4) { s->front = atomic_exchange(&s->mid, s->front) & 3; prr_new(&s->rr, &s->news[s->front].r); py_newtable(&s->py, s->news[s->front].table); }
-        const FxNews *w = &s->news[s->front]; pt_track(&s->pt, x, k, P->deaf ? 9 : P->gate); if (P->chords && !P->deaf) pb_process(&s->pb, x, k, s->pt.rms, P->gate); listen(s, P); unsigned at = atomic_load(&s->at) + k; atomic_store(&s->hist[at / 256 & 63], s->pt.out); atomic_store(&s->at, at);
+        const FxNews *w = &s->news[s->front]; s->pt.solo = !P->chords; s->pt.lo = s->pb.lo = P->lo; s->pt.hi = s->pb.hi = P->hi; pt_track(&s->pt, x, k, P->deaf ? 9 : P->gate); if (P->chords && !P->deaf) pb_process(&s->pb, x, k, s->pt.rms, P->gate); listen(s, P); unsigned at = atomic_load(&s->at) + k; atomic_store(&s->hist[at / 256 & 63], s->pt.out); atomic_store(&s->at, at);
         float hz = s->pt.out, one = 1, rms = s->pt.rms, to = rms > P->gate ? 1 : rms < .6f * P->gate ? 0 : s->gain > .5f; for (int j = 0; j < k; j++) { s->gain += (to - s->gain) * (to > s->gain ? .02f : .0015f); g[j] = s->gain; }
         const float *nh = &hz, *nv = &one; int nn = 1; if (P->from) nh = P->play, nv = P->vol, nn = P->nplay; else if (s->chord) nh = s->pb.hz, nv = s->pb.amp, nn = PN_VOICES;
         nn = score(s, P, &nh, &nv, nn, k); PyParams Y = P->Y; Y.follow = follow(s, P, x, k); for (int q = 0; q < 2; q++) s->mouth[q] += (w->form[q] > 0 ? w->form[q] - s->mouth[q] : 0) * .06f, Y.mouth[q] = s->mouth[q] * powf(2, P->R.formant / 12);
@@ -86,10 +94,14 @@ void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, floa
         float smooth = s->pt.out > 0 ? s->pt.out * .22f : 60; smooth = (smooth < 22 ? 22 : smooth > 70 ? 70 : smooth) * 6.2832f / 48000;        /* slower for a low note, whose own waves would pass for a flutter */
         for (int j = 0; j < k; j++) { s->env += (fabsf(x[j]) - s->env) * smooth; s->ea += (s->env - s->ea) * smooth; s->eb += (s->ea - s->eb) * .0025f; float u = s->ea - s->eb; s->ed += (u * u - s->ed) * .0006f; s->em += (s->eb - s->em) * .0006f; }       /* rough: how much the loudness flutters, 20 to 70 times a second */
         { float q = s->em > 1e-4f ? 5 * sqrtf(s->ed) / s->em - .12f : 0; atomic_store(&s->rough, q < 0 ? 0 : q > 1 ? 1 : q); } if (hz > 0) atomic_store(&s->last, hz);
+        int hit = struck(s, P->gate, k); if (hit) s->pt.fresh = 30; s->tongue = hit ? 0 : s->tongue < 1 << 20 ? s->tongue + k : s->tongue; Y.hit = (hit ? ~0u : 0) | (P->from == FX_PLAYED ? P->struck : 0);
+        /* the resynthesis slides too: its one note, on the way */
+        if (hz <= 0 || P->from) s->slid = 0; else if (s->slid <= 0 || Y.glide <= 0) s->slid = s->said = hz, s->quick = 0;
+        else { if (fabsf(log2f(hz / s->said)) > .06f) s->said = hz, s->quick = Y.onlyslur && s->tongue < 48000 * .08f; if (hit && Y.onlyslur) s->quick = 1; s->slid *= powf(hz / s->slid, s->quick ? .5f : 1 - expf(-3.f * k / (48000 * py_slide(Y.glide)))); }
         const float want[4] = {P->own, P->resyn, P->synth, P->voc}; float d[4], v[4]; for (int q = 0; q < 4; q++) v[q] = s->lv[q], d[q] = (want[q] - v[q]) * .2f / k;
         memset(syn, 0, sizeof syn); memset(raw, 0, sizeof raw); memset(voc, 0, sizeof voc); memset(l, 0, sizeof l); memset(r, 0, sizeof r);
         float live = s->gain * rms;
-        if (want[1] > 0 || v[1] > 1e-4f) prr_render(&s->rr, &w->r, live, hz, l, r, k);
+        if (want[1] > 0 || v[1] > 1e-4f) prr_render(&s->rr, &w->r, live, s->slid > 0 ? s->slid : hz, l, r, k);
         if (want[2] > 0 || v[2] > 1e-4f || want[3] > 0 || v[3] > 1e-4f) py_process(&s->py, &Y, nh, nv, nn, live, s->pt.bright, x, syn, raw, k);
         if (want[3] > 0 || v[3] > 1e-4f) pv_process(&s->pv, x, raw, P->R.formant, voc, k);
         for (int j = 0; j < k; j++) { float t[4]; for (int q = 0; q < 4; q++) t[q] = v[q] + d[q] * j; float a = x[j] * t[0], b = syn[j] * t[2], c = voc[j] * g[j] * t[3]; L[i + j] += a + b + c + l[j] * t[1]; R[i + j] += a + b + c + r[j] * t[1];

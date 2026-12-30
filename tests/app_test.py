@@ -37,4 +37,6 @@ ok('a tap on MENU leaves', run('...mn...') == 0)
 ok('held, it stays, and a tap leaves after that too', run('..!..m........n..!..aaab..!..mn', 12) == 0 and os.path.exists('shot2.ppm')); a, b, c = middle(0), middle(1), middle(2)
 ok('and the audio settings are open, then closed by B', (a != b).mean() > .2 and (a != c).mean() < .02, str(((a != b).mean(), (a != c).mean())))
 run('..ddddr..mn'); s = open('pneuma.txt').read(); ok('0.6\'s filter settings are kept', all(q in s for q in ('Envelope opens filter=0.5\n', 'Envelope opens filter moved by=1 0.3\n', 'Envelope decay=0.6\n', 'Original sound=0.52')), s[-600:])
+x.tofile('mic.f32'); env['PN_SOUND'] = 'mic.f32'; words = lambda i: np.frombuffer(open('shot%d.ppm' % i, 'rb').read()[-640 * 480 * 3:], 'u1').reshape(480, 640, 3)[10:34, 436:590]
+ok('X records, plays and goes back to live, with a synth for an engine', run('..!x....!x....!x..!..mn') == 0); w = [(words(i) > 90).any() for i in range(4)]; ok('and says so', w == [False, True, True, False], str(w))
 sys.exit(fails)

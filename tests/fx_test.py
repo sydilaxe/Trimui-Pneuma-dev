@@ -46,12 +46,45 @@ ok('low pass, high pass',hm(Z['low'],8)<.1*hm(Z['low'],1) and hm(Z['high'],1)<.1
 nt=np.arange(int(1.2*SR))/SR;held=np.concatenate([np.zeros(SR//2),.2*np.sin(2*np.pi*220*nt)*np.minimum(1,np.minimum(nt,1.2-nt)/.004),np.zeros(SR)]);EB=['synth=1','wave=2','cutoff=.25','loud=0','bright=0','res=0','release=.6']
 def top(y,t):s=np.abs(np.fft.rfft(y[int(t*SR):int(t*SR)+1920]*np.hanning(1920)));return s[36:].sum()/s.sum()
 e=fx(EB+['env=.8','eatt=.7','decay=.3','esus=.4','erel=.3'],held);v=[top(e,t) for t in(.55,.69,1.2,1.6,1.9)];ok('the envelope: it opens over its attack, falls to its sustain, stays, and closes after the note',v[1]>4*v[0] and v[1]>4*v[2]>16*v[4] and abs(v[2]/v[3]-1)<.1,str(v))
-two=np.concatenate([held[:SR],.2*np.sin(2*np.pi*330*np.arange(SR)/SR)]);v=[top(fx(EB+['env=.8','decay=.2','glide=.1','slurred=%d'%q],two),1.03) for q in(0,1)];ok('a slurred note starts it again only if asked',v[1]>3*v[0],str(v))
+two=np.concatenate([held[:SR],.2*np.sin(2*np.pi*330*np.arange(SR)/SR)]);v=[top(fx(EB+['env=.8','decay=.2','glide=.1','chords=0','legato=%d'%q],two),1.03) for q in(0,1)];ok('a slurred note starts the envelope again, but not with legato',v[0]>3*v[1],str(v))
 own=[top(fx(['synth=1','wave=1','shape=.5','cutoff=.25','loud=0','bright=0','env=%g'%q,'decay=.5'],held),.53) for q in(0,.8)];ok('the sound itself starts it by getting loud',own[1]>3*own[0],str(own))
 def fol(*a):
     held.astype('f4').tofile(D+'/f');q=np.array(subprocess.run(['build/fx',D+'/f',D+'/f.o','follow=1',*a],capture_output=True,text=True).stdout.split(),float);return q,q[int(1.2*SR/64)]
 q,h=fol('up=.8','down=.7');on=(np.argmax(q>.95*h)-np.argmax(q>.05*h))*64/SR/(.9*h);off=q[int(1.7*SR/64):];of=(np.argmax(off<.05*h)-np.argmax(off<.95*h))*64/SR/(.9*h);ok('the follower keeps to its slew: %.0f ms up, %.0f down'%(on*1000,of*1000),abs(on/.437-1)<.08 and abs(of/.63-1)<.08)
 q,h=fol('down=0');ok('and with none it is there in 5 ms',(np.argmax(q>.9*h)*64/SR-.5)<.009,str(np.argmax(q>.9*h)*64/SR-.5));ok('it opens the filter',top(fx(EB+['open=.8'],held),1.2)>5*top(fx(EB,held),1.2))
+# struck notes, portamento, legato
+def dips(f=440,db=8,n=3.):
+    t=np.arange(int(n*SR))/SR;g=np.ones(len(t))
+    for q in(1,1.5,2,2.5):g*=10**(-db/20*np.clip((.03-abs(t-q))/.018,0,1))
+    return sum(np.sin(2*np.pi*f*h*t)/h for h in range(1,8))*.06*g*np.minimum(1,t/.01),t
+def hits(y):y.astype('f4').tofile(D+'/hh');return [float(l) for l in subprocess.run(['build/fx',D+'/hh',D+'/hh.o','hits=1','synth=1','chords=0'],capture_output=True,text=True).stdout.split()]
+h=[hits(dips(f)[0])[1:] for f in(110,440,880)];ok('the same note tongued again is a new one, within 30 ms',all(len(q)==4 and all(0<a-b-.012<.03 for a,b in zip(q,(1,1.5,2,2.5))) for q in h),str(h))
+y0,t0=dips(db=0);h=[len(hits(y0*q)) for q in(10**(3*np.sin(2*np.pi*5*t0)/20),1+.6*np.sin(2*np.pi*30*t0),.02+t0/3)];ok('vibrato, a growl and a swell are not',max(h)<=2,str(h))
+y,_=dips(220);z=fx(EB+['chords=0','env=.8','decay=.2'],y);ok('and it starts the envelope',top(z,1.03)>3*top(z,1.4),str((top(z,1.03),top(z,1.4))))
+def slur(gapdb):t=np.arange(2*SR)/SR;f=np.where(t<1,261.63,392.);g=10**(-gapdb/20*np.clip((.03-abs(t-1))/.018,0,1));return sum(np.sin(2*np.pi*np.cumsum(f)*h/SR)/h for h in range(1,6))*.08*g*np.minimum(1,t/.01)
+def pitch(y,t):s=y[int(t*SR):int(t*SR)+2400]*np.hanning(2400);S=np.abs(np.fft.rfft(s,1<<17));k=S[500:1500].argmax()+500;return 12*np.log2(k*SR/(1<<17)/261.63)
+G=['synth=1','wave=10','cutoff=.9','loud=0','bright=0','release=.05','chords=0','glide=.65'];tongue=slur(12);smooth=slur(0);v=[pitch(fx(G,smooth),t) for t in(.8,1.03,1.12,1.6)];ok('portamento: %.1f, %.1f, %.1f, %.1f semitones'%tuple(v),abs(v[0])<.2 and .3<v[1]<v[2]<6.8 and abs(v[3]-7)<.2)
+v=[pitch(fx(G+['onlyslur=1'],q),1.05) for q in(smooth,tongue)];ok('between slurred notes only: a tongued one is there at once',v[0]<5 and abs(v[1]-7)<.3,str(v))
+v=[pitch(fx(['resyn=1','chords=0','glide=.65'],smooth),t) for t in(1.05,1.7)];ok('the resynthesis slides as well',.3<v[0]<6 and abs(v[1]-7)<.3,str(v))
+# folding and driving a high note: nothing much between its harmonics
+def dirt(a,f=3135.96):s=fx(['synth=1','wave=10','cutoff=1','loud=0','bright=0','res=0','play=%g'%f]+a,held)[int(.8*SR):int(1.3*SR)];S=np.abs(np.fft.rfft(s*np.blackman(len(s))))**2;q=np.fft.rfftfreq(len(s),1/SR);return 10*np.log10(S[(abs(q/f-np.rint(q/f))*f>12)&(q>50)].sum()/S.sum())
+v=dirt(['fold=.8']),dirt(['drive=.7']);ok('folded and driven, a high note stays clean: %.0f and %.0f dB'%v,v[0]<-44 and v[1]<-55)
+# a phrase of the sound, round and round, into every engine
+once=np.concatenate([tone(69,.8),np.zeros(3*SR)])
+for n,a in(('the sound itself',['own=1']),('resynthesis',['resyn=1']),('synth',['synth=1','wave=2']),('vocoder',['voc=1','wave=2']),('grains',['tex=1'])):z=fx(a+['tape=.8'],once);v=[at(z,t,69) for t in(1.9,2.7)];ok('a phrase plays on through %s'%n,min(v)>.015,str(v))
+# steady tones as real rooms and breath make them, weak fundamentals and all: no note but the one that is played, whatever plays it
+def steady(r):
+    t=np.arange(int(1.2*SR))/SR;f=float(np.exp(r.uniform(np.log(110),np.log(1400))));ph=2*np.pi*f*np.cumsum(2**(r.choice([0,.3])*np.sin(2*np.pi*5*t)/12))/SR;a=np.array([-r.uniform(4,9)*np.log2(h) for h in range(1,20)])+r.normal(0,5,19);a[0]-=r.choice([0,8]);y=0
+    if r.random()<.3:a[1::2]-=12
+    for h,q in enumerate(a,1):
+        if h*f<15000:y=y+10**(q/20)*(1+.25*np.sin(2*np.pi*r.uniform(.3,3)*t+r.uniform(0,6)))*np.sin(h*ph+r.uniform(0,6))
+    y*=.12/np.sqrt((y**2).mean());y+=np.convolve(r.normal(0,1,len(t)),np.ones(4)/4,'same')*.12*10**(-r.uniform(18,34)/20);ir=r.normal(0,1,16800)*np.exp(-np.arange(16800)/4300);ir/=np.sqrt((ir**2).sum());m=len(y)+len(ir);y=y+.3*np.fft.irfft(np.fft.rfft(y,m)*np.fft.rfft(ir,m),m)[:len(y)];return y*np.minimum(1,t/.01)*np.minimum(1,(t[-1]-t)/.03),f
+r=np.random.default_rng(3);ST=[steady(r) for _ in range(120)];LS=len(ST[0][0])+9600;XS=np.concatenate([np.concatenate([gap,y]) for y,_ in ST]);XS.astype('f4').tofile(D+'/st')
+subprocess.run(['cc','-O2','-o','build/notes','tests/notes.c',*__import__('glob').glob('src/pn_[fsrgtbv]*.c'),'-lm'],check=True)
+for n,a,most in(('one note at a time',['0','0','1'],1),('chords too',['0','0'],2)):
+    A=np.array([l.split()[0] for l in subprocess.run(['build/notes',D+'/st',*a],capture_output=True,text=True).stdout.splitlines()],float);j=0
+    for i,(_,f) in enumerate(ST):z=A[int((i*LS+9600+.12*SR)/64):int((i*LS+9600+1.1*SR)/64)];m=12*np.log2(np.maximum(z,1));j+=((abs(np.diff(m))>1)&(z[1:]>0)&(z[:-1]>0)).any()
+    ok('%s: %d of 120 steady tones jump'%(n,j),j<=most)
 ok('harmony in the key: a third over C is E, over G is B; a sixth under C is E',at(Z['third'],c,64)>.05 and at(Z['third'],gg,71)>.05 and at(Z['sixth'],c,52)>.05);ok('a second oscillator a fifth up',at(Z['two'],c,67)>.03 and at(Z['two'],c,60)>.03)
 q=[max(at(Z['arp'][int((.45+i/8)*SR)-int(c*SR)*0:],0,n) if False else 4*abs((Z['arp'][int((.45+i/16)*SR):int((.45+i/16)*SR)+2400]*np.hanning(2400)*np.exp(-2j*np.pi*440*2**((n-69)/12)*np.arange(2400)/SR)).sum())/2400 for i in range(6)) for n in(60,64,67)];ok('one after another: all three come by',min(q)>.05,str(q));ok('all of it at its worst: finite, and not wild',np.isfinite(Z['crazy']).all() and abs(Z['crazy']).max()<4,str(abs(Z['crazy']).max()))
 def told(y):y.astype('f4').tofile(D+'/t');return np.median(np.array([l.split() for l in subprocess.run(['build/fx',D+'/t',D+'/t.o','own=1','chords=1','tell=1'],capture_output=True,text=True).stdout.splitlines()],float)[25:55],0)
