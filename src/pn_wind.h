@@ -21,7 +21,7 @@ typedef struct {
     int mono;         /* one note at a time, slurred: for a wind controller. MPE is played in full whatever this says, and so are channels 2-16 with PZ_EACH */
     float level;
     float glide; int onlyslur;         /* portamento, seconds to get nearly there, for mono; onlyslur: only between notes that overlap */
-    float color, motion, tail, rub;         /* pn_elec's */
+    float own[4], tail, rub;         /* pn_elec's */
     float tune[12];   /* semitones, for C, C#, ... B */
 } PwParams;
 typedef struct { int on, note, ch, rel, quick, fresh; float hz, off_bend, d1[PW_DELAY], d2[PW_DELAY], z1, z2, dcx, dcy, ph, gph, p, last, env; int w; } PwVoice;

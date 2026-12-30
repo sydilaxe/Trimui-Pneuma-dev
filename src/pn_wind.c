@@ -5,7 +5,7 @@
 #include <string.h>
 #define SR 48000.f
 #define TAU 6.28318531f
-const char *pw_name(int m) { static const char *const n[PW_MODELS] = {"CLARINET", "SAX", "FLUTE", "FREE REED"}; return m < PW_MODELS ? n[m] : px_names[m - PW_MODELS]; }
+const char *pw_name(int m) { static const char *const n[PW_MODELS] = {"CLARINET", "SAX", "FLUTE", "FREE REED"}; return m < PW_MODELS ? n[m] : px_kind[m - PW_MODELS].name; }
 /* how far each model is out of tune by itself, in cents, every 4 semitones from note 36: made by tools/tune.py */
 static const float cal[PW_MODELS][16] = {
 #include "pn_wind_cal.inc"
@@ -92,7 +92,7 @@ void pw_process(PwSynth *s, const PwParams *P, float *L, float *R, int n)
                 mix[j] += o * sqrtf(e > 0 ? e : 0);
             }
         }
-        if (X) { PxParams xp = {M - PW_MODELS, clampf(P->color, 0, 1), P->motion, P->tail, clampf(P->growl, 0, 1), P->air, P->rub}; px_process(&s->px, &xp, pn, xl, xr, k); for (int q = 0; q < PW_VOICES; q++) s->v[q].env = s->px.v[q].e; for (int j = 0; j < k; j++) mix[j] = .5f * (xl[j] + xr[j]); }
+        if (X) { PxParams xp = {M - PW_MODELS, {clampf(P->own[0], 0, 1), P->own[1], P->own[2], P->own[3]}, P->tail, clampf(P->growl, 0, 1), P->air, P->rub}; px_process(&s->px, &xp, pn, xl, xr, k); for (int q = 0; q < PW_VOICES; q++) s->v[q].env = s->px.v[q].e; for (int j = 0; j < k; j++) mix[j] = .5f * (xl[j] + xr[j]); }
         static const int len[4] = {1553, 2111, 2789, 3547};
         for (int j = 0; j < k; j++) { float x = mix[j] * .42f * P->level, d[4], sum = 0; for (int q = 0; q < 4; q++) { d[q] = s->fdn[q][(s->fp - len[q]) & 4095]; s->fl[q] += (d[q] - s->fl[q]) * .45f; d[q] = s->fl[q]; sum += d[q]; }
             for (int q = 0; q < 4; q++) s->fdn[q][s->fp] = (d[q] - sum * .5f) * (.72f + .22f * P->space) + x * (q & 1 ? -.5f : .5f);
