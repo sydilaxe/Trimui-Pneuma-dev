@@ -1,5 +1,5 @@
-# Pneuma 0.9
-Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new in 0.9 has not.**
+# Pneuma 0.9.1
+Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; L1 goes from one to the other.
 
@@ -8,7 +8,10 @@ Two areas; L1 goes from one to the other.
 | **WIND CONTROLLER** | Clarinet, sax, flute and free reed, and thirteen electronic instruments, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
 | **MIC** | A synthesis effect driven by an acoustic sound (a harmonica, a wind, a voice, a field recording), and MIDI from what it hears |
 
-A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back the usual. **SELECT** opens a setting: finer steps, what it does, and in the synthesis what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave or the envelope follower; *How far*). START silences. **MENU**: a tap leaves, held for half a second it opens the audio settings. Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
+A/B turn the page, up/down choose, left/right change (L2/R2 faster), Y puts back the usual. **SELECT** opens a setting: finer steps, what it does, and in the synthesis what moves it (*Moved by*: loudness, breath, brightness, throat, the two formants, the note, hollowness, roughness, a slow wave or the envelope follower; *How far*). **SELECT held** opens the presets. START silences. **MENU**: a tap leaves, held for half a second it opens the audio settings. Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
+
+### Presets
+Hold SELECT for half a second. The first line keeps the sound you have now, under a name (a name is there already; A changes it). On a preset: A loads it and leaves the list open, so you can try one after another while you play; X twice saves over it; Y renames it; L1 twice deletes it. The second line puts everything back as it was when you opened the list. The wind controller, *taken apart* and *synthesis* have a list each. A preset is the sound: the instrument or engines, all their settings and what moves them, the key and the tuning. Ports, MIDI, gates and *You play* stay as they are. They are small text files in `MUOS/application/Pneuma/presets`, to copy and share; an update leaves them alone.
 
 ### Electronic instruments for a wind controller or a DM48X
 After the four wind instruments, *Instrument* has thirteen electronic ones. Each note answers to its own breath, bend and brightness, and breath changes how it sounds, not only how loud it is. Up to eight notes.

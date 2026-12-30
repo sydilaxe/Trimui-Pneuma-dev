@@ -25,6 +25,7 @@
 #include "brick_input.h"
 #include "gfx.h"
 #include "midi.h"
+#include "namepop.h"
 #include "perflog.h"
 #include "pn_fx.h"
 #include "pn_midi.h"
@@ -322,7 +323,7 @@ static void draw_pop(int k, const char *nm)
 static void draw_top(int mode, int y0)
 {
     gfx_fill(0, 0, W, y0, BG); touched(0, y0); char t[96], a[40]; gfx_text(16, 8, "PNEUMA", ACC, FONT_LARGE);
-    static const char *const areas[] = {"WIND CONTROLLER", "MIC"}; for (int i = 0; i < 2; i++) { int x = i ? 368 : 190, on = (mode > 0) == i; txt(x, 14, areas[i], on ? INK : 0x506065); if (on) gfx_fill(x, 33, i ? 28 : 140, 3, ACC); }
+    static const char *const areas[] = {"WIND CONTROLLER", "MIC"}; for (int i = 0; i < 2; i++) { int x = i ? 368 : 190, on = (mode > 0) == i; txt(x, 14, areas[i], on ? INK : 0x506065); if (!on) txt(x + (i ? 36 : 144), 14, "L1", DIM); if (on) gfx_fill(x, 33, i ? 28 : 140, 3, ACC); }
     int ph = atomic_load(&phrase_is), tp = atomic_load(&tape.state); if (!ph && tp && mode) { snprintf(t, sizeof t, tp == TP_RECORD ? "RECORDING %.1f s" : "PHRASE %.1f s", atomic_load(&tape.len) / 48000.f); txt(440, 14, t, tp == TP_RECORD ? HOT : ACC); } else if (atomic_load(&frozen)) txt(440, 14, "FROZEN", HOT); else if (mode == M_FX && ph) { snprintf(t, sizeof t, ph == PR_RECORD ? "RECORDING %.1f s" : "PHRASE %.1f s", atomic_load(&phrase_s)); txt(440, 14, t, ph == PR_RECORD ? HOT : ACC); }
     meter(16, 44, "In", atomic_load(&m_in), ACC); if (mode == M_FX && !strcmp(here()->name, "ENV")) txt(330, 44, "Follower", DIM), gfx_fill(414, 47, 186, 12, PAN), gfx_fill(414, 47, (int)(186 * atomic_load(&fx.follow)), 12, HOT); else meter(330, 44, "Out", atomic_load(&m_out), ACC);
     { float x = atomic_load(&m_load); snprintf(t, sizeof t, "%d%%", (int)(x * 100)); txt(596, 14, t, x > .7f ? HOT : 0x506065); }        /* how much of its time the sound takes, at worst lately */
@@ -350,16 +351,18 @@ static uint32_t mix(uint32_t h, const void *p, int n) { const uint8_t *b = p; wh
 /* brickio's audio pop-up, over the page */
 static void uap_f(int x, int y, int w, int h, unsigned c, void *u) { (void)u; gfx_fill(x, y, w, h, c); }
 static void uap_t(int x, int y, const char *s, unsigned c, void *u) { (void)u; txt(x, y, s, c); }
-static void draw_audio(void) { static UapDraw d = {.fill = uap_f, .text = uap_t, .lh = 26, .box = BG, .frame = ACC, .title = ACC, .fg = INK, .dim = DIM, .sel = 0x2c4047, .accent = ACC, .warn = HOT}; d.cw = gfx_text_w("M", FONT_SMALL); uap_draw(&d, 0, 0, W, H); }
+static UapDraw *looks(void) { static UapDraw d = {.fill = uap_f, .text = uap_t, .lh = 26, .box = BG, .frame = ACC, .title = ACC, .fg = INK, .dim = DIM, .sel = 0x2c4047, .accent = ACC, .warn = HOT}; d.cw = gfx_text_w("M", FONT_SMALL); return &d; }
+static void draw_audio(void) { uap_draw(looks(), 0, 0, W, H); }
+static int pre_open, pre_naming; static void draw_presets(void);
 static int uap_new;              /* a button has changed it */
 static void draw(void)
 {
-    static int open, age; if (uap_is_open() || open) { if (open == uap_is_open() && !uap_new && !all && ++age < 10) return; age = uap_new = 0; open = uap_is_open(); all = 1; }      /* its figures five times a second */
-    static uint32_t was; static int turn, last = -1; int mode = g(P_MODE), y0 = mode ? 156 : 98; const char *foot = note[0] && SDL_GetTicks() - note_t < 4000 ? note : mode == M_FX ? "A/B page  SELECT edit  X phrase  R1 freeze  L1 area  " UAP_HINT : mode == M_MIC ? "A/B page  SELECT edit  X phrase  R1 freeze  L1 area  " UAP_HINT : "A/B page  SELECT edit  Y usual  L1 area  " UAP_HINT;
+    static int open, age; if (uap_is_open() || pre_open || open) { if (open == (uap_is_open() | pre_open << 1) && !uap_new && !all && ++age < 10) return; age = uap_new = 0; open = uap_is_open() | pre_open << 1; all = 1; }      /* its figures five times a second */
+    static uint32_t was; static int turn, last = -1; int mode = g(P_MODE), y0 = mode ? 156 : 98; const char *foot = note[0] && SDL_GetTicks() - note_t < 4000 ? note : mode == M_FX ? "A/B page  SELECT edit, hold: presets  X phrase  " UAP_HINT : mode == M_MIC ? "A/B page  SELECT edit, hold: presets  X phrase  " UAP_HINT : "A/B page  SELECT edit, hold: presets  Y usual  " UAP_HINT;
     uint32_t h = 2166136261u; for (int i = 0; i < P_N; i++) { float v = g(i); h = mix(h, &v, 4); } for (int i = 0; i < P_N; i++) { int by = atomic_load(&mv_by[i]); float v = atomic_load(&mv_far[i]); h = mix(h, &by, 4); h = mix(h, &v, 4); } int st[] = {pop, pop_at, page[mode], curs[mode][page[mode]], atomic_load(&phrase_is), is_dm(atomic_load(&from_dev)), upd_box()}; h = mix(h, st, sizeof st); h = mix(h, foot, strlen(foot)); h = mix(h, to_name, strlen(to_name));
     if (all || h != was || mode != last) draw_pages(mode, y0, foot), was = h, turn = 0;
     if (all || !(turn++ & 1) || mode != last) draw_top(mode, y0);
-    if (uap_is_open()) draw_audio();
+    if (pre_open) draw_presets(); if (uap_is_open()) draw_audio();
     last = mode;
 }
 static int dirty, announce; static Uint32 dirty_t;
@@ -413,10 +416,67 @@ static void phrases(void)              /* once a frame */
         mine = 1; if (tp_load(&tape, x, n)) { free(x); x = NULL; phr_want = -1; snprintf(t, sizeof t, "Playing %.60s round", phr[(int)g(P_SAVED) - 1]); say(t); } }
     if (st == TP_LIVE) mine = 0;
 }
-static void load(void) { for (int i = 0; i < P_N; i++) atomic_store(&val[i], par[i].def); pt_load("tunings.txt"); own_first(); FILE *f = fopen("pneuma.txt", "r"); char l[100]; if (!f) return; while (fgets(l, 100, f)) { char *e = strchr(l, '='); if (!e) continue; { static const char *const old[3][2] = {{"Glide", "Portamento"}, {"Filter at each note", "Envelope opens filter"}, {"and its fall", "Envelope decay"}}; for (int k = 0; k < 3; k++) { size_t q = strlen(old[k][0]); if (!strncmp(l, old[k][0], q)) { char t[100]; snprintf(t, sizeof t, "%s%.60s", old[k][1], l + q); strcpy(l, t); e = strchr(l, '='); break; } } } *e = 0; { int m = 0; float x[5]; for (; m < PX_KINDS; m++) if (!strcmp(l, px_kind[m].name)) break; if (m < PX_KINDS) { if (sscanf(e + 1, "%f %f %f %f %f", x, x + 1, x + 2, x + 3, x + 4) == 5) for (int i = 0; i < 5; i++) if (x[i] >= 0 && x[i] <= 1) own[m][i] = x[i]; continue; } }
-        if (!strcmp(l, "Port")) { snprintf(to_name, sizeof to_name, "%.*s", (int)strcspn(e + 1, "\r\n"), e + 1); continue; } if (!strcmp(l, "Tuning")) { e[1 + strcspn(e + 1, "\r\n")] = 0; atomic_store(&val[P_TUNE], pt_find(e + 1)); continue; }        /* by name: the file may have changed */
-        { char *q = strstr(l, " moved by"); int by; float x; if (q && !q[9]) { *q = 0; for (int i = 0; i < P_N; i++) if (movable(i) && !strcmp(l, par[i].name) && sscanf(e + 1, "%d %f", &by, &x) == 2 && by > 0 && by < MV_N && x >= -1 && x <= 1) atomic_store(&mv_by[i], by), atomic_store(&mv_far[i], x); continue; } }
-        for (int i = 0; i < P_N; i++) if (!strcmp(l, par[i].name)) { float v = strtof(e + 1, NULL); if (v >= par[i].lo && v <= par[i].hi) atomic_store(&val[i], v); } } fclose(f); }
+/* what belongs to a sound, in each area; the rest (ports, gates, MIDI, the phrase) is how things are set up, and no preset touches it */
+static int of_area(int i, int m)
+{
+    if (i == P_KEY || i == P_NOTES || i == P_TUNE) return m != M_MIC;
+    if (m == M_HORN) return (i >= P_MODEL && i <= P_SPACE) || i == P_SLUR || i == P_LEVEL || (i >= P_HGLIDE && i <= P_HONLY) || (i >= P_H1 && i <= P_HRUB);
+    if (m == M_MIC) return i >= P_BODY && i <= P_HALL; return i == P_DRONE || (i >= P_OWN && i < P_PLAYER && !(i >= P_CC1 && i <= P_CC6) && i != P_FSENS);
+}
+static void take_line(char *l, int area)        /* area -1: everything */
+{
+    char *e = strchr(l, '='); if (!e) return; { static const char *const old[3][2] = {{"Glide", "Portamento"}, {"Filter at each note", "Envelope opens filter"}, {"and its fall", "Envelope decay"}}; for (int k = 0; k < 3; k++) { size_t q = strlen(old[k][0]); if (!strncmp(l, old[k][0], q)) { char t[100]; snprintf(t, sizeof t, "%s%.60s", old[k][1], l + q); strcpy(l, t); e = strchr(l, '='); break; } } } *e = 0; { int m = 0; float x[5]; for (; m < PX_KINDS; m++) if (!strcmp(l, px_kind[m].name)) break; if (m < PX_KINDS) { if (area >= 0) return; if (sscanf(e + 1, "%f %f %f %f %f", x, x + 1, x + 2, x + 3, x + 4) == 5) for (int i = 0; i < 5; i++) if (x[i] >= 0 && x[i] <= 1) own[m][i] = x[i]; return; } }
+        if (!strcmp(l, "Port")) { if (area >= 0) return; snprintf(to_name, sizeof to_name, "%.*s", (int)strcspn(e + 1, "\r\n"), e + 1); return; } if (!strcmp(l, "Tuning")) { if (area >= 0 && !of_area(P_TUNE, area)) return; e[1 + strcspn(e + 1, "\r\n")] = 0; atomic_store(&val[P_TUNE], pt_find(e + 1)); return; }        /* by name: the file may have changed */
+        { char *q = strstr(l, " moved by"); int by; float x; if (q && !q[9]) { *q = 0; for (int i = 0; i < P_N; i++) if ((area < 0 || of_area(i, area)) && movable(i) && !strcmp(l, par[i].name) && sscanf(e + 1, "%d %f", &by, &x) == 2 && by > 0 && by < MV_N && x >= -1 && x <= 1) atomic_store(&mv_by[i], by), atomic_store(&mv_far[i], x); return; } }
+        for (int i = 0; i < P_N; i++) if ((area < 0 || of_area(i, area)) && !strcmp(l, par[i].name)) { float v = strtof(e + 1, NULL); if (v >= par[i].lo && v <= par[i].hi) atomic_store(&val[i], v); } }
+static void load(void) { for (int i = 0; i < P_N; i++) atomic_store(&val[i], par[i].def); pt_load("tunings.txt"); own_first(); FILE *f = fopen("pneuma.txt", "r"); char l[100]; if (!f) return; while (fgets(l, 100, f)) take_line(l, -1); fclose(f); }
+/* presets: a folder for each area, a file for each sound. SELECT, held, opens the list */
+static const char *const pre_dir[3] = {"presets/wind", "presets/taken apart", "presets/synthesis"}; enum { PRE_MAX = 500, PRE_TOP = 2 };
+static char (*pre)[40]; static int npre, pre_open, pre_at[3], pre_sure, pre_naming, pre_new; static char pre_now[3][40]; static float pre_was[P_N], pre_wf[P_N]; static int pre_wb[P_N];
+static void pre_scan(void)
+{
+    if (!pre) pre = malloc(PRE_MAX * sizeof *pre); npre = 0; DIR *d = pre ? opendir(pre_dir[(int)g(P_MODE)]) : NULL; if (!d) return;
+    for (struct dirent *e; (e = readdir(d)) && npre < PRE_MAX;) { int l = strlen(e->d_name); if (l > 4 && l < 44 && e->d_name[0] != '.' && !strcasecmp(e->d_name + l - 4, ".txt")) snprintf(pre[npre++], sizeof *pre, "%.*s", l - 4, e->d_name); } closedir(d); qsort(pre, npre, sizeof *pre, by_name);
+}
+static void pre_show(void) { int m = g(P_MODE); mkdir("presets", 0755); mkdir(pre_dir[m], 0755); pre_scan(); pre_open = 1; pre_sure = 0; pop = 0; for (int i = 0; i < P_N; i++) pre_was[i] = g(i), pre_wb[i] = atomic_load(&mv_by[i]), pre_wf[i] = atomic_load(&mv_far[i]); if (pre_at[m] >= npre + PRE_TOP) pre_at[m] = 0; }
+static void pre_path(char *p, int n, const char *name) { snprintf(p, n, "%s/%s.txt", pre_dir[(int)g(P_MODE)], name); }
+static int pre_write(const char *name)
+{
+    char p[100], t[110]; int m = g(P_MODE); pre_path(p, sizeof p, name); snprintf(t, sizeof t, "%s.new", p); FILE *f = fopen(t, "w"); if (!f) return 0;
+    for (int i = 0; i < P_N; i++) if (of_area(i, m)) { if (i == P_TUNE) fprintf(f, "Tuning=%s\n", pt_name(g(i))); else fprintf(f, "%s=%g\n", par[i].name, g(i)); if (atomic_load(&mv_by[i])) fprintf(f, "%s moved by=%d %g\n", par[i].name, atomic_load(&mv_by[i]), atomic_load(&mv_far[i])); }
+    int ok = !fflush(f) && !fsync(fileno(f)); ok &= !fclose(f); if (!ok || rename(t, p)) { unlink(t); return 0; } snprintf(pre_now[m], sizeof *pre_now, "%.39s", name); return 1;
+}
+static void pre_changed(void) { if ((int)g(P_MODE) == M_HORN) { own_keep(); own_of = (int)g(P_MODEL) - PW_MODELS; own_keep(); } dirty = 1; dirty_t = SDL_GetTicks(); }
+static int pre_read(const char *name)
+{
+    char p[100], l[100]; int m = g(P_MODE); pre_path(p, sizeof p, name); FILE *f = fopen(p, "r"); if (!f) return 0; if (m == M_HORN) own_keep(), own_of = -1;
+    for (int i = 0; i < P_N; i++) if (of_area(i, m)) atomic_store(&val[i], par[i].def), atomic_store(&mv_by[i], 0); while (fgets(l, sizeof l, f)) take_line(l, m); fclose(f); pre_changed(); snprintf(pre_now[m], sizeof *pre_now, "%.39s", name); return 1;
+}
+static void pre_back(void) { int m = g(P_MODE); if (m == M_HORN) own_keep(), own_of = -1; for (int i = 0; i < P_N; i++) if (of_area(i, m)) atomic_store(&val[i], pre_was[i]), atomic_store(&mv_by[i], pre_wb[i]), atomic_store(&mv_far[i], pre_wf[i]); pre_changed(); }
+static void pre_name(int new_)         /* the keyboard, with a name to start from that nobody has yet */
+{
+    int m = g(P_MODE); char a[40], b[40]; pre_new = new_; pre_naming = 1; if (!new_) snprintf(b, sizeof b, "%s", pre[pre_at[m] - PRE_TOP]); else { const char *w = m == M_HORN ? pw_name(g(P_MODEL)) : m == M_MIC ? "TAKEN APART" : g(P_SOUND) > 0 ? sounds[(int)g(P_SOUND)].name : engines[(int)g(P_ENGINE)]; np_fit(a, sizeof a, w, 20); for (int n = 1; n < 1000; n++) { char p[100]; snprintf(b, sizeof b, "%s-%d", a, n); pre_path(p, sizeof p, b); if (access(p, F_OK)) break; } }
+    NpOpen o = {.title = new_ ? "SAVE PRESET" : "RENAME PRESET", .name = b}; np_open(&o);
+}
+static void pre_named(int k)
+{
+    static const int8_t to[BI_COUNT] = {[BI_UP] = NP_UP + 1, [BI_DOWN] = NP_DOWN + 1, [BI_LEFT] = NP_LEFT + 1, [BI_RIGHT] = NP_RIGHT + 1, [BI_A] = NP_A + 1, [BI_B] = NP_B + 1, [BI_X] = NP_X + 1, [BI_Y] = NP_Y + 1, [BI_L1] = NP_L1 + 1, [BI_R1] = NP_R1 + 1, [BI_START] = NP_START + 1, [BI_SELECT] = NP_SELECT + 1};
+    int m = g(P_MODE), q = to[k] ? np_button(to[k] - 1) : NP_OPEN; char n[40], p[100], o[100], t[96]; if (q == NP_OPEN) return; pre_naming = 0; if (q != NP_SAVED) return; np_result(n, sizeof n, NULL, NULL, 0); if (!n[0]) { say("It needs a name"); return; } pre_path(p, sizeof p, n);
+    if (!access(p, F_OK)) { if (!pre_new && !strcmp(n, pre[pre_at[m] - PRE_TOP])) return; say("That name is taken"); return; }
+    if (pre_new) { snprintf(t, sizeof t, pre_write(n) ? "Saved as %s" : "Couldn't save %s", n); say(t); } else { pre_path(o, sizeof o, pre[pre_at[m] - PRE_TOP]); if (rename(o, p)) say("Couldn't rename it"); else { if (!strcmp(pre_now[m], pre[pre_at[m] - PRE_TOP])) snprintf(pre_now[m], sizeof *pre_now, "%s", n); say("Renamed"); } }
+    pre_scan(); for (int i = 0; i < npre; i++) if (!strcmp(pre[i], n)) pre_at[m] = i + PRE_TOP;
+}
+static void pre_press(int k)
+{
+    if (pre_naming) { pre_named(k); return; } int m = g(P_MODE), *at = &pre_at[m], n = npre + PRE_TOP, on = *at >= PRE_TOP; char p[100], t[96]; const char *nm = on ? pre[*at - PRE_TOP] : ""; int sure = pre_sure; pre_sure = 0;
+    if (k == BI_B || k == BI_SELECT) { pre_open = 0; return; }
+    if (k == BI_UP) *at = (*at + n - 1) % n; if (k == BI_DOWN) *at = (*at + 1) % n; if (k == BI_L2) *at = *at > 8 ? *at - 8 : 0; if (k == BI_R2) *at = *at + 8 < n ? *at + 8 : n - 1;
+    if (k == BI_A) { if (!*at) pre_name(1); else if (*at == 1) pre_back(), say("As it was when you opened this list"); else { snprintf(t, sizeof t, pre_read(nm) ? "%s" : "Couldn't read %s", nm); say(t); } }
+    if (!on) return;
+    if (k == BI_Y) pre_name(0);
+    if (k == BI_X) { if (sure != BI_X + 1) pre_sure = BI_X + 1; else { snprintf(t, sizeof t, pre_write(nm) ? "Saved over %s" : "Couldn't save %s", nm); say(t); } }
+    if (k == BI_L1) { if (sure != BI_L1 + 1) pre_sure = BI_L1 + 1; else { pre_path(p, sizeof p, nm); say(unlink(p) ? "Couldn't delete it" : "Deleted"); pre_scan(); if (*at >= npre + PRE_TOP) *at = npre + PRE_TOP - 1; } }
+}
 static float usual(int k) { int m = (int)g(P_MODEL) - PW_MODELS; return k == P_MODE ? M_FX : m >= 0 && k >= P_H1 && k <= P_H4 ? px_kind[m].set[k - P_H1].at : m >= 0 && k == P_HTAIL ? px_kind[m].tail : par[k].def; }
 static void press(int k)
 {
@@ -441,13 +501,26 @@ static void press(int k)
     else if (k == BI_X && m == M_FX) { int s = atomic_load(&phrase_is); atomic_fetch_add(&phrase_go, 1); say(s == PR_LIVE ? "Recording a phrase: X again to play it round" : s == PR_RECORD ? "The phrase, round and round: X for live again" : "Live"); }
     if (k == BI_START) { tp_stop(&tape); pthread_mutex_lock(&txm); if (g(P_OUT) > .5f) { pe_off(&mpe, tx, 0); for (int c = 0; c < 16; c++) { uint8_t m[3] = {0xb0 | c, 123, 0}; tx(0, m, 3); } } pthread_mutex_unlock(&txm); for (int i = 0; i < PY_VOICES; i++) atomic_store(&play_hz[i], 0); atomic_store(&play_clear, 1); atomic_store(&panic_, 3); atomic_store(&frozen, 0); say("Silence"); }
 }
+static void draw_presets(void)
+{
+    static const char *const what[3] = {"WIND CONTROLLER", "TAKEN APART", "SYNTHESIS"}; if (pre_naming) { np_draw(looks(), 0, 0, W, H); return; } int m = g(P_MODE), at = pre_at[m], n = npre + PRE_TOP, fit = 10, top = at - fit / 2; char t[96]; if (top > n - fit) top = n - fit; if (top < 0) top = 0;
+    const int x = 40, y = 40, w = 560, h = 400; gfx_fill(x - 3, y - 3, w + 6, h + 6, ACC); gfx_fill(x, y, w, h, BG); gfx_text(x + 16, y + 10, "PRESETS", ACC, FONT_LARGE); txt(x + 170, y + 17, what[m], DIM);
+    for (int i = 0; i < fit && top + i < n; i++) { int k = top + i, q = y + 48 + 28 * i, on = k == at; gfx_fill(x + 8, q, w - 16, 26, on ? 0x2c4047 : PAN); if (on) gfx_fill(x + 8, q, 4, 26, ACC); int cur = k >= PRE_TOP && !strcmp(pre[k - PRE_TOP], pre_now[m]); txt(x + 22, q + 5, k == 0 ? "+ save what you hear now" : k == 1 ? "- as it was before this list" : pre[k - PRE_TOP], k < PRE_TOP ? DIM : cur ? ACC : INK); if (cur) txt(x + w - 110, q + 5, "last used", DIM); }
+    if (n > fit) gfx_fill(x + w - 6, y + 48 + 280 * top / n, 4, 280 * fit / n, 0x506065);
+    const char *said = note[0] && SDL_GetTicks() - note_t < 2500 ? note : NULL; if (pre_sure) snprintf(t, sizeof t, pre_sure == BI_X + 1 ? "X again: save over %s" : "L1 again: delete %s", at >= PRE_TOP ? pre[at - PRE_TOP] : ""); else if (said) snprintf(t, sizeof t, "%s", said); else strcpy(t, npre ? "" : "None yet. A on the first line keeps this sound."); txt(x + 16, y + 338, t, pre_sure ? HOT : ACC);
+    txt(x + 16, y + 370, at < PRE_TOP ? "A choose   B close" : "A load  X save over  Y rename  L1 delete  B close", DIM);
+}
 /* a button, from the pad, held down or a test: the audio pop-up has them all while it is open, then the update's box, then the page */
 static void button(int k, int again)
 {
     static const int8_t to[BI_COUNT] = {[BI_UP] = UAP_UP + 1, [BI_DOWN] = UAP_DOWN + 1, [BI_LEFT] = UAP_LEFT + 1, [BI_RIGHT] = UAP_RIGHT + 1, [BI_A] = UAP_A + 1, [BI_B] = UAP_B + 1, [BI_X] = UAP_X + 1, [BI_Y] = UAP_Y + 1, [BI_L1] = UAP_L1 + 1, [BI_R1] = UAP_R1 + 1};
-    if (uap_is_open()) { if (to[k] && (!again || k == BI_UP || k == BI_DOWN)) uap_button(to[k] - 1), uap_new = 1; return; }       /* (held, it doesn't run through the interfaces) */
+    if (uap_is_open()) { if (to[k] && (!again || k == BI_UP || k == BI_DOWN)) uap_button(to[k] - 1), uap_new = 1; return; }
+    if (pre_open) { if (!again || k == BI_UP || k == BI_DOWN || k == BI_LEFT || k == BI_RIGHT || k == BI_L2 || k == BI_R2) pre_press(k), uap_new = 1; return; }       /* (held, it doesn't run through the interfaces) */
     if (again || !upd_key(k)) press(k);
 }
+/* SELECT: a tap looks closer at a setting, held it opens the presets */
+static Uint32 sel_at; static void sel(int down) { if (down) { if (pre_open || uap_is_open()) button(BI_SELECT, 0); else sel_at = SDL_GetTicks() | 1; } else if (sel_at) sel_at = 0, button(BI_SELECT, 0); }
+static void sel_tick(void) { if (sel_at && SDL_GetTicks() - sel_at >= UAP_HOLD_MS) sel_at = 0, pre_show(); }
 /* MENU: a tap leaves (1), held it opens the audio pop-up */
 static int menu(int down) { if (down) { uap_menu_press(SDL_GetTicks()); return 0; } return uap_menu_release(SDL_GetTicks()) == UAP_MENU_QUIT; }
 int main(int argc, char **argv)
@@ -466,14 +539,14 @@ int main(int argc, char **argv)
     int held[BI_COUNT] = {0}; Uint32 rep = 0; const char *script = getenv("PN_KEYS"); int fr = 0, shot = 0, again = 0;
     for (int go_on = 1; go_on;) { Uint32 t0 = SDL_GetTicks(); SDL_Event e;
         while (SDL_PollEvent(&e)) { if (e.type == SDL_QUIT) go_on = 0; else if (e.type == SDL_AUDIODEVICEADDED || e.type == SDL_AUDIODEVICEREMOVED) ua_event(&e); else if (e.type == SDL_RENDER_TARGETS_RESET) reset = 1; else if (e.type == SDL_RENDER_DEVICE_RESET) reset = 2; else if (e.type == SDL_JOYDEVICEADDED) bi_open_joysticks();
-            BiEvent v[8]; int n = bi_event(&e, v, 8); for (int i = 0; i < n; i++) { if (v[i].type == BI_EV_STICK) { atomic_store(&stick[v[i].stick * 2], v[i].x); atomic_store(&stick[v[i].stick * 2 + 1], v[i].y); continue; } held[v[i].button] = v[i].down; if (v[i].button == BI_R1) atomic_store(&frozen, v[i].down && !uap_is_open()); if (v[i].button == BI_MENU) { if (menu(v[i].down)) go_on = 0; continue; } if (!v[i].down) continue; if (uap_menu_held()) uap_menu_combo(); button(v[i].button, 0); rep = t0 + 350; } }
-        uap_menu_tick(SDL_GetTicks());
+            BiEvent v[8]; int n = bi_event(&e, v, 8); for (int i = 0; i < n; i++) { if (v[i].type == BI_EV_STICK) { atomic_store(&stick[v[i].stick * 2], v[i].x); atomic_store(&stick[v[i].stick * 2 + 1], v[i].y); continue; } held[v[i].button] = v[i].down; if (v[i].button == BI_R1) atomic_store(&frozen, v[i].down && !uap_is_open() && !pre_open); if (v[i].button == BI_MENU) { if (menu(v[i].down)) go_on = 0; continue; } if (v[i].button == BI_SELECT && !uap_menu_held()) { sel(v[i].down); continue; } if (!v[i].down) continue; if (uap_menu_held()) uap_menu_combo(); button(v[i].button, 0); rep = t0 + 350; } }
+        uap_menu_tick(SDL_GetTicks()); sel_tick();
         static const int rk[] = {BI_UP, BI_DOWN, BI_LEFT, BI_RIGHT, BI_L2, BI_R2}; if (t0 > rep) for (int i = 0; i < 6; i++) if (held[rk[i]]) button(rk[i], 1), rep = t0 + 50;
         { MidiEv junk[64]; while (midi_poll(junk, 64) == 64) ; } look_ports();
         int nt = ua_tick(); for (int b = 1; b <= UA_NOTE_LAST; b <<= 1) if (nt & b) { char x[96]; say(ua_note_text(b, x, sizeof x)); perf_log("AUDIO", "%s", x); }
-        phrases(); if (upd_tick(SDL_GetTicks(), pop || uap_is_open() || atomic_load(&phrase_is) == PR_RECORD || atomic_load(&tape.state) == TP_RECORD)) go_on = 0, again = RELAUNCH_STATUS;
+        phrases(); if (upd_tick(SDL_GetTicks(), pop || pre_open || uap_is_open() || atomic_load(&phrase_is) == PR_RECORD || atomic_load(&tape.state) == TP_RECORD)) go_on = 0, again = RELAUNCH_STATUS;
         { static int net = 1; if (net && upd_idle()) net = 0, ua_wifi(0); UaStatus s; ua_status(&s); atomic_store(&in_pair, s.in_pair); atomic_store(&out_pair, s.out_pair); }       /* nothing more to ask GitHub: the audio mode may turn Wi-Fi off */
-        draw(); if (script && *script && ++fr > 20 && fr % 6 == 0) { char c = *script++; if (c == '!') { char p[60]; sprintf(p, "shot%d.ppm", shot++); FILE *f = fopen(p, "wb"); if (!f) continue; fprintf(f, "P6 %d %d 255\n", W, H); for (int i = 0; i < W * H; i++) fputc(fb[i] >> 16, f), fputc(fb[i] >> 8, f), fputc(fb[i], f); fclose(f); } else { const char *ks = "udlrabxyLR[]stmf", *q = strchr(ks, c); if (c == 'm' || c == 'n') { if (menu(c == 'm')) go_on = 0; } else if (q) button(q - ks, 0); } }
+        draw(); if (script && *script && ++fr > 20 && fr % 6 == 0) { char c = *script++; if (c == '!') { char p[60]; sprintf(p, "shot%d.ppm", shot++); FILE *f = fopen(p, "wb"); if (!f) continue; fprintf(f, "P6 %d %d 255\n", W, H); for (int i = 0; i < W * H; i++) fputc(fb[i] >> 16, f), fputc(fb[i] >> 8, f), fputc(fb[i], f); fclose(f); } else { const char *ks = "udlrabxyLR[]stmf", *q = strchr(ks, c); if (c == 'm' || c == 'n') { if (menu(c == 'm')) go_on = 0; } else if (c == 's' || c == 'S' || c == 'e') { if (c != 'e') sel(1); if (c != 'S') sel(0); } else if (q) button(q - ks, 0); } }
         present(); perf_frame((uint64_t)(SDL_GetTicks() - t0) * 1000); perf_tick(); if (dirty && SDL_GetTicks() - dirty_t > 2000) save(); Uint32 d = SDL_GetTicks() - t0; if (d < 20) SDL_Delay(20 - d); }
     if (dirty) save();
     upd_finish();

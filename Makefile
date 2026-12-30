@@ -1,7 +1,7 @@
 # make package -> build/Pneuma-mustardos.muxapp (Brick, Brick Hammer, Brick Pro).   pip install ziglang
 ZIG ?= python3 -m ziglang
 T := -target aarch64-linux-gnu.2.28
-B := $(addprefix vendor/brickio/,usbaudio.c aring.c duplex.c tune.c kdrv.c midi.c perflog.c uapanel.c gfx.c appupdate.c https.c)
+B := $(addprefix vendor/brickio/,usbaudio.c aring.c duplex.c tune.c kdrv.c midi.c perflog.c uapanel.c namepop.c gfx.c appupdate.c https.c)
 SRC := src/main.c src/pn_split.c src/pn_midi.c src/pn_wind.c src/pn_elec.c src/pn_dm48.c src/pn_mpe.c src/pn_scale.c src/pn_grain.c src/pn_resyn.c src/pn_synth.c src/pn_track.c src/pn_bank.c src/pn_voc.c src/pn_tape.c src/pn_wav.c src/pn_fx.c vendor/brick_input.c src/update.c $(B)
 F := -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Wno-unused-result -Wno-missing-field-initializers -Wno-unused-parameter -Isrc -Ivendor -Ivendor/brickio -Ivendor/third_party/SDL2-2.30.9-headers -Ithird_party/mbedtls/include
 M := build/mux/Pneuma

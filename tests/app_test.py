@@ -48,4 +48,26 @@ y, how = wav('phrases/phrase 001.wav'); ok('as it came in, 48 kHz and 24 bits', 
 # one from elsewhere: stereo, 44.1 kHz, 16 bits. SETUP is one page back; its first line chooses the phrase
 w = wave.open('phrases/a tune.wav', 'wb'); w.setparams((2, 2, 44100, 0, 'NONE', '')); w.writeframes((np.repeat(np.sin(2 * np.pi * 440 * np.arange(44100) / 44100), 2) * 9000).astype('<i2').tobytes()); w.close(); open('phrases/not one.wav', 'w').write('hello')
 r = run('..b..!r......!x..!x......!r.....!..mn', 14); w = [(words(i) > 90).any() for i in range(5)]; ok('a saved one plays round; X stops it, and plays it again; what isn\'t a sound is refused', r == 0 and w == [False, True, False, True, False], str((r, w)))
+# presets. Held SELECT opens the list; the first line saves (keyboard: down to SAVE), the second puts back what was
+shutil.rmtree('presets', True)
+def go(keys, wait=14, **first):
+    if first: open('pneuma.txt', 'w').write(''.join('%s=%s\n' % (k.replace('_', ' '), v) for k, v in first.items()))
+    for i in range(6):
+        if os.path.exists('shot%d.ppm' % i): os.remove('shot%d.ppm' % i)
+    q = subprocess.Popen([exe], env=dict(env, PN_KEYS=keys, SDL_RENDER_DRIVER='software'), stdout=open('log', 'w'), stderr=subprocess.STDOUT)
+    try: r = q.wait(wait)
+    except subprocess.TimeoutExpired: q.kill(); r = None
+    return r, dict(l.rstrip('\n').split('=', 1) for l in open('pneuma.txt'))
+OPEN = '..S.....e.'
+r, now = go(OPEN + '!ada!b.mn', What_plays=0, Instrument=15, DOOM='0.6 0.7 0.8 0.9 0.5', Dirt=0, Growl=0.44, Key=3, Send_MIDI=1); p = 'presets/wind/DOOM-1.txt'; kept = open(p).read() if os.path.exists(p) else ''
+ok('SELECT held, and a sound is saved under a name', r == 0 and all(q in kept for q in ('Instrument=15\n', 'Own 1=0.6\n', 'Growl=0.44\n', 'Key=3\n')) and 'Send MIDI' not in kept, str((r, kept[:300], os.listdir('presets') if os.path.isdir('presets') else 0)))
+open('presets/wind/GLASS.txt', 'w').write('Instrument=11\nOwn 2=0.9\nTail=0.8\nSpace=0.7\nSend MIDI=3\nnonsense\nVibrato=99\n')
+r, now = go(OPEN + 'ddda.b.mn'); ok('loaded: all of the sound, none of the set-up', now['Instrument'] == '11' and now['HALO'].split()[1] == '0.9' and now['HALO'].split()[4] == '0.8' and now['Space'] == '0.7' and now['Growl'] == '0' and now['Vibrato'] == '0.15' and now['Send MIDI'] == '1' and now['DOOM'].split()[0] == '0.6', str((r, now)))
+r, now = go(OPEN + 'dda.uab.mn'); ok('and put back as it was', now['Instrument'] == '11' and now['HALO'].split()[1] == '0.9' and now['Space'] == '0.7', str((r, now['Instrument'], now['Space'])))
+r, now = go(OPEN + 'dddx.d.x..x.b.mn'); ok('saved over only when asked twice', 'nonsense' in open('presets/wind/GLASS.txt').read() and r == 0)
+r, now = go(OPEN + 'dddxx.y.lda' + '.b.mn'); f = sorted(os.listdir('presets/wind')); ok('saved over', 'nonsense' not in open('presets/wind/GLASS.txt').read() and 'Space=0.7' in open('presets/wind/GLASS.txt').read(), str(f))
+r, now = go(OPEN + 'dddL' + '.L.b.mn'); ok('deleted when asked twice, and only that one', sorted(os.listdir('presets/wind')) == ['DOOM-1.txt'], str(sorted(os.listdir('presets/wind'))))
+r, now = go(OPEN + 'ada' + '.b' + 'llllll'[:0] + '.mn', What_plays=2, Engine=3, Fold='0.35', **{'Fold moved by': '1 0.5', 'Mic: gate': '0.6'}); f = os.listdir('presets/synthesis') if os.path.isdir('presets/synthesis') else []; t = open('presets/synthesis/' + f[0]).read() if f else ''
+ok('a mic sound keeps what moves its settings, in a folder of its own', f == ['POLYPHONIC-SYNTH-1.txt'] and 'Fold=0.35\n' in t and 'Fold moved by=1 0.5\n' in t and 'Mic: gate' not in t, str((f, t[:200])))
+r, now = go(OPEN + 'dda.b.mn', What_plays=2, Engine=1, Fold=0); ok('and comes back with them', now.get('Fold') == '0.35' and now.get('Fold moved by') == '1 0.5' and now['Engine'] == '3', str((now.get('Fold'), now.get('Fold moved by'), now['Engine'])))
 sys.exit(fails)
