@@ -1,4 +1,4 @@
-# Pneuma 0.14.0
+# Pneuma 0.14.2
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -94,7 +94,7 @@ Each has up to four settings of its own, and keeps them as you leave them; L2 + 
   - *Into*: the resynthesis can be made from another engine too (grains rebuilt from their partials, a little later). An instrument has no way in, nor the synth from the vocoder, which plays on it.
 - **LFOS**: eight. Each has a setting it goes to, an amount (below 0 the other way up), a wave (sine, triangle, ramps, square, random steps, random and smooth), a speed from 50 s long to 20 a second, and where it starts. Or in *sync*, from 8 bars to 1/32, dotted and triplets too: with a MIDI clock from any port, else with *Tempo*. For more than one setting, choose the LFO under *Moved by* in their details. They work in the MPE area too, on the instruments' own settings as well.
 - *NOTES*: *Harmony* adds notes in the key (a third, a fifth, both, a sixth or an octave under); *One after another* plays them in turn.
-- *NOTES*, *You play*: the instrument. It then listens only for notes that one can play, and for one at a time where it has no chords: fewer wrong octaves.
+- *NOTES*, *You play*: the instrument. It then listens only for notes that one can play, and for one at a time where it has no chords: fewer wrong octaves. For a **harmonica** it also listens for two notes exactly an octave apart (tongue-blocked), which repeat like one: the upper one joins about 40 ms after the lower. It finds the clear ones, not all.
 - **Portamento** (*NOTES*): the time from one note to the next, which smooths small steps too; between all notes, or slurred ones only, where a tongued note starts on its own pitch. **Legato**: a slurred note only changes the pitch, and nothing starts again. The wind instruments have a portamento of their own (*SOUND*).
 - *Notes from*: what it hears, MIDI (say, a DM48X), or a drone, for sounds with no pitch.
 - **F1 (or F2) records a phrase** of the sound (up to 30 s); again plays it round in place of the mic, through whichever engines are chosen, so you hear every change as you make it; and again goes back to live. It works in *taken apart* too. Each phrase is kept in the app's folder on the card, `MUOS/application/Pneuma/phrases`: the sound as it came in (`phrase 001.wav`) and the settings it was played with (`phrase 001.txt`). *SETUP*, *Play a saved one* plays them again, and any other .wav you put there, up to 30 s; *Save each phrase* turns the keeping off. For the resynthesis alone, *SETUP*, *F1 records*: *partials* keeps it (up to 20 s) in a form that *Phrase speed* can slow down, stop or turn round. Hold L1 to freeze.
@@ -118,7 +118,7 @@ The meters beside the spectrum. Each can move any setting of the synthesis (**A*
 | **S** | s, sh, z, a hat, a scrape: hiss that comes suddenly, within 15 ms. The overtones of a reed or a string aren't hiss |
 | **voiced** | whether there is a voice or a note under it |
 
-*VOICE* has: **Brightness scale** (above), **Hear S sounds** (how readily; 0 is off), **S softer** (for the engines; your original sound keeps them) and **S in the vocoder** (noise for each s, so that words come through). Notes stop for an s, and resynthesis lets it through as it is.
+*VOICE* has: **Brightness scale** (above), **Hear S sounds** (how readily; 0 is off), **S softer** (for the engines; your original sound keeps them), **S in the vocoder** (noise for each s, so that words come through) and **S in the synth** (an s, a breath or a click is heard with the synth's and the instruments' notes at once, instead of a gap). Notes stop for an s, and resynthesis lets it through as it is.
 
 *NOTES*, **You play**: *didgeridoo, low drones* listens down to 45 Hz, and so does a *Lowest note* under C#2. The others stop at 70 Hz, where mains hum can't be taken for a note.
 

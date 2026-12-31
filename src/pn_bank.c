@@ -75,3 +75,13 @@ void pb_process(Pb *s, const float *in, int n, float level, float gate)
         if (++s->look >= HOP) s->look = 0, look(s, level, gate);
     }
 }
+/* does the note an octave over hz sound with it? Then every second overtone stands over those beside it: by how much (a logarithm), of the first three. One reed
+ * by itself may have one of them loud, seldom all. -3: there is nothing to go by */
+float pb_twin(const Pb *s, float hz)
+{
+    float l[8], top = 0, y = 0; const int m = hz * 7 < 5000 ? 3 : 2; for (int i = 0; i < s->np; i++) if (s->pa[i] > top) top = s->pa[i];
+    if (top <= 0 || hz * 5 > 5000) return -3;
+    for (int h = 1; h <= 2 * m + 1; h++) { const float t = hz * h; float a = 0; for (int i = 0; i < s->np; i++) if (fabsf(s->pf[i] - t) < t * (h == 1 ? .03f : .02f) && s->pa[i] > a) a = s->pa[i]; l[h] = logf(a / top + .01f); }
+    for (int h = 2; h <= 2 * m; h += 2) y += l[h] - .5f * (l[h - 1] + l[h + 1]);
+    y /= m; return y < -3 ? -3 : y > 3 ? 3 : y;
+}
