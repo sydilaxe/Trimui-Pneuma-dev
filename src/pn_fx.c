@@ -21,8 +21,8 @@ static int struck(Fx *s, float gate, int k)
     if (s->hold > 0) { s->hold -= t; if (L > s->low) s->low = L; } else { s->low += 25 * t; if (L < s->low) s->low = L; if (L > s->was && L - s->low > (s->growl > .3f ? 14 : 4.5f) && L > 20 * log10f(gate + 1e-6f)) hit = 1, s->hold = .06f, s->low = L; }
     s->was = L; if (hit) atomic_fetch_add(&s->hits, 1); return hit;
 }
-void fx_init(Fx *s) { memset(s, 0, sizeof *s); pr_init(&s->pr); prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_init(&s->pg); po_init(&s->po); po_init(&s->deep); pl_init(&s->pl); pt_start(&s->pt); pb_init(&s->pb); s->back = 0; atomic_store(&s->mid, 1); s->x.open = 1; pv_init(&s->x.pv); s->front = 2; atomic_store(&s->top, 440); atomic_store(&s->last, 220); s->mouth[0] = 500; s->mouth[1] = 1500; s->rng = 77; atomic_store(&s->hollow, .5f); }
-void fx_quiet(Fx *s) { prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_clear(&s->pg); po_init(&s->po); po_init(&s->deep); pl_init(&s->pl); s->gain = 0; }
+void fx_init(Fx *s) { memset(s, 0, sizeof *s); pr_init(&s->pr); prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_init(&s->pg); po_init(&s->po); po_init(&s->deep); pl_init(&s->pl); wa_init(&s->wa); pt_start(&s->pt); pb_init(&s->pb); s->back = 0; atomic_store(&s->mid, 1); s->x.open = 1; pv_init(&s->x.pv); s->front = 2; atomic_store(&s->top, 440); atomic_store(&s->last, 220); s->mouth[0] = 500; s->mouth[1] = 1500; s->rng = 77; atomic_store(&s->hollow, .5f); }
+void fx_quiet(Fx *s) { prr_init(&s->rr); py_init(&s->py); pv_init(&s->pv); pg_clear(&s->pg); po_init(&s->po); po_init(&s->deep); pl_init(&s->pl); for (int k = 0; k < WA_KINDS; k++) wa_clear(&s->wa, k); s->gain = 0; }
 int fx_hiss(Fx *s, const FxParams *P, const float *in, float *top, int n)
 {
     ph_process(&s->ph, in, n, s->pt.hz, P->ready, P->gate, top); atomic_store(&s->sib, s->ph.s); atomic_store(&s->mute, s->ph.u); return s->ph.held > 144;       /* 3 ms: a click is not an s */
@@ -171,7 +171,8 @@ void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, floa
             if (q == FL_FILT) { float v0 = s->x.filt, dv = (P->filt - v0) * .2f / k, note = 0; if (P->filt > 0 || v0 > 1e-4f) { for (int j = 0; j < k; j++) { E[q][0][j] = q == dst ? E[src][0][j] : x[j]; E[q][1][j] = q == dst ? E[src][1][j] : x[j]; } for (int i_ = 0; i_ < nn && note < 20; i_++) note = nh[i_];
                     pl_process(&s->pl, &P->V, x, 0, note, s->gain > .5f, Y.hit != 0, E[q][0], E[q][1], k); for (int j = 0; j < k; j++) { E[q][0][j] *= v0 + dv * j; E[q][1][j] *= v0 + dv * j; } s->x.filt = v0 + dv * k; } }
             if (q == FL_OCT) { float v0 = s->x.oct, dv = (P->oct - v0) * .2f / k; if (P->oct > 0 || v0 > 1e-4f) { po_process(&s->po, &P->O, sound, E[q][0], k); for (int j = 0; j < k; j++) E[q][1][j] = E[q][0][j] *= v0 + dv * j; s->x.oct = v0 + dv * k; } }
-            if (q == FL_GRAINS) { PgParams G = P->G; G.hold = P->freeze; if (G.tick >= 0) G.tick = G.tick >= i && G.tick < i + k ? G.tick - i : -1; pg_process(&s->pg, &G, sound, E[q][0], E[q][1], k); } }
+            if (q >= FL_WASH && q < FL_INST) { const int w_ = q - FL_WASH; WaParams wp = P->wp[w_]; wp.pos += wp.inc * i; wp.light = P->light; wa_process(&s->wa, w_, &wp, P->wash[w_], sound, s->chord || s->twin || mute ? 0 : hz, Y.hit != 0 && !mute, P->freeze, E[q][0], E[q][1], k); }
+            if (q == FL_GRAINS) { PgParams G = P->G; G.hold = P->freeze; if (P->light && G.dense > (P->light > 1 ? .6f : .75f)) G.dense = P->light > 1 ? .6f : .75f; if (G.tick >= 0) G.tick = G.tick >= i && G.tick < i + k ? G.tick - i : -1; pg_process(&s->pg, &G, sound, E[q][0], E[q][1], k); } }
         if (feed) for (int j = 0; j < k; j++) { feed[FX_OWN][i + j] = as[j], feed[FX_RESYN][i + j] = .5f * (l[j] + r[j]), feed[FX_SYNTH][i + j] = syn[j], feed[FX_VOC][i + j] = voc[j]; }
         static _Thread_local float o[2][64], rest[2][64]; const int first = P->a; for (int c = 0; c < 2; c++) for (int j = 0; j < k; j++) { rest[c][j] = 0; for (int q = 1; q < FL_N; q++) if (q != first) rest[c][j] += E[q][c][j]; }
         fx_join(s, P, rt, x, E[first], now ? E[P->b] : rest, o[0], o[1], k);

@@ -63,6 +63,9 @@ rs2=st(['resyn=.8','synth=.8','cutoff=.3','loud=0','bright=0','a=1','b=2','route
 # a harmonica, two notes exactly an octave apart: the synth (sines) plays both, if the player is one who can
 _o=np.arange(SR)/SR;_e=np.minimum(1,np.minimum(_o,1-_o)/.01);_r=lambda f,g:sum(g*np.sin(2*np.pi*f*h*_o+h*h)*h**-.8 for h in range(1,12));PAIR=np.concatenate([np.zeros(9600),(_r(392,.05)+_r(784.3,.08))*_e,np.zeros(4800),_r(392,.09)*_e,np.zeros(4800)]);OQ=['synth=1','wave=6','shape=0','chords=1','cutoff=1','loud=0','bright=0','res=0','lo=120','hi=2400'];oy,on_=fx(OQ+['octaves=1'],PAIR),fx(OQ,PAIR)
 ok('two an octave apart: both, for a harmonica only',at(oy,.6,79)>.3*at(oy,.6,67)>0 and at(on_,.6,79)<.1*at(on_,.6,67),str([at(y,.6,n) for y in(oy,on_) for n in(67,79)]));ok('and the lower alone is one',at(oy,1.7,79)<.1*at(oy,1.7,67),str([at(oy,1.7,n) for n in(67,79)]))
+# the washes as engines: beside the sound, and what another engine makes going into one
+WQ=np.concatenate([tone(69,.8),np.zeros(SR*5)]);wa=lambda q:st(['own=0']+q,WQ);w_s,w_gs,w_g,w_n=(wa(q) for q in(['wash0=.8','a=7'],['tex=.8','gsize=.4','dense=.6','semis=-12','a=4','b=7','wash0=.8','route=10'],['tex=.8','gsize=.4','dense=.6','semis=-12','a=4'],['a=0']));e_=lambda y,a,b:np.sqrt((y[int(a*SR):int(b*SR)]**2).mean())
+ok('the sustainer goes on after the note',e_(w_s,2,3)>.02*e_(w_s,.4,.8)>1e-5 and e_(w_n,2,3)<1e-4,str((e_(w_s,2,3),e_(w_s,.4,.8),e_(w_n,2,3))));ok('grains into the sustainer: it is the grains that go on, an octave down',e_(w_gs,2.5,3.5)>5*e_(w_g,2.5,3.5)+1e-5 and loud(w_gs,220)>1e-3>20*loud(w_s,220),str((e_(w_gs,2.5,3.5),e_(w_g,2.5,3.5),loud(w_gs,220),loud(w_s,220))))
 # a vowel, an s, a vowel: the s comes through resynthesis at once and the vocoder as noise, plays no note, and can be made softer
 _n=SR//2;_t=np.arange(_n)/SR;_v=sum(np.sin(2*np.pi*130*h*_t+h*h)/h**1.2 for h in range(1,50))*np.minimum(1,np.minimum(_t,_t[::-1])/.005);_v*=.1/np.sqrt((_v**2).mean());_z=np.random.default_rng(4).normal(size=_n);_z=_z-np.convolve(_z,np.ones(9)/9,'same');_z*=.04/np.sqrt((_z**2).mean());VS=np.concatenate([_v,_z,_v]);sl=lambda y,a,b:np.sqrt((y[int(a*SR):int(b*SR)]**2).mean())
 sr,sv,sn,sp,sf,sq=(st(a,VS) for a in(['resyn=.8','a=1'],['voc=.9','wave=2','a=3'],['voc=.9','wave=2','a=3','sing=0'],['synth=.7','wave=2','a=2','release=.05'],['filt=1','a=6','kcut=.9'],['filt=1','a=6','kcut=.9','soft=1']))
@@ -116,7 +119,7 @@ def steady(r):
         if h*f<15000:y=y+10**(q/20)*(1+.25*np.sin(2*np.pi*r.uniform(.3,3)*t+r.uniform(0,6)))*np.sin(h*ph+r.uniform(0,6))
     y*=.12/np.sqrt((y**2).mean());y+=np.convolve(r.normal(0,1,len(t)),np.ones(4)/4,'same')*.12*10**(-r.uniform(18,34)/20);ir=r.normal(0,1,16800)*np.exp(-np.arange(16800)/4300);ir/=np.sqrt((ir**2).sum());m=len(y)+len(ir);y=y+.3*np.fft.irfft(np.fft.rfft(y,m)*np.fft.rfft(ir,m),m)[:len(y)];return y*np.minimum(1,t/.01)*np.minimum(1,(t[-1]-t)/.03),f
 r=np.random.default_rng(3);ST=[steady(r) for _ in range(120)];LS=len(ST[0][0])+9600;XS=np.concatenate([np.concatenate([gap,y]) for y,_ in ST]);XS.astype('f4').tofile(D+'/st')
-subprocess.run(['cc','-O2','-o','build/notes','tests/notes.c',*__import__('glob').glob('src/pn_[fsrgtbvoh]*.c'),'-lm'],check=True)
+subprocess.run(['cc','-O2','-o','build/notes','tests/notes.c',*__import__('glob').glob('src/pn_[fsrgtbvoh]*.c'),'src/pn_wash.c','-lm'],check=True)
 for n,a,most in(('one note at a time',['0','0','1'],1),('chords too',['0','0'],2)):
     A=np.array([l.split()[0] for l in subprocess.run(['build/notes',D+'/st',*a],capture_output=True,text=True).stdout.splitlines()],float);j=0
     for i,(_,f) in enumerate(ST):z=A[int((i*LS+9600+.12*SR)/64):int((i*LS+9600+1.1*SR)/64)];m=12*np.log2(np.maximum(z,1));j+=((abs(np.diff(m))>1)&(z[1:]>0)&(z[:-1]>0)).any()
@@ -136,7 +139,7 @@ high=np.concatenate([gap,made(84.1,[0,-9,-12,-20]),gap]);z=fx(['synth=1','wave=2
 def heard(y):y.astype('f4').tofile(D+'/h');return np.array([l.split()[:5] for l in subprocess.run(['build/hear',D+'/h','0'],capture_output=True,text=True).stdout.splitlines()],float)
 e=heard(np.concatenate([gap,made(62,[0,-14,5,-12,-16,-8,-20,-22]),gap]))[30:100];ok('a strong third harmonic is not a second note',((e[:,:4]>0).sum(1)==1).mean()>.95,str(((e[:,:4]>0).sum(1)==1).mean()))
 e=heard(.05*np.sin(2*np.pi*50*np.arange(SR)/SR));ok('hum is not a note',(e[20:,:4]>0).sum()==0)
-subprocess.run(['cc','-O2','-o','build/notes','tests/notes.c','src/pn_fx.c','src/pn_split.c','src/pn_resyn.c','src/pn_synth.c','src/pn_grain.c','src/pn_oct.c','src/pn_filt.c','src/pn_hiss.c','src/pn_scale.c','src/pn_track.c','src/pn_bank.c','src/pn_voc.c','-lm'],check=True)
+subprocess.run(['cc','-O2','-o','build/notes','tests/notes.c','src/pn_fx.c','src/pn_split.c','src/pn_resyn.c','src/pn_synth.c','src/pn_grain.c','src/pn_oct.c','src/pn_wash.c','src/pn_filt.c','src/pn_hiss.c','src/pn_scale.c','src/pn_track.c','src/pn_bank.c','src/pn_voc.c','-lm'],check=True)
 def quick(y):y.astype('f4').tofile(D+'/q');return np.array([l.split() for l in subprocess.run(['build/notes',D+'/q'],capture_output=True,text=True).stdout.splitlines()],float)      # what the synth is told, 750 times a second
 def soon(ch):
     z=quick(np.concatenate([gap,sum(tone(n,.6) for n in ch),gap]))[150:550];hit=[all(any(abs(69+12*np.log2(q/440)-n)<.4 for q in row if q>0) for n in ch) for row in z]
