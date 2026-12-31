@@ -1,4 +1,4 @@
-# Pneuma 0.14.3
+# Pneuma 0.15.0
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -57,7 +57,7 @@ And eight engines of [DM48 Engine](https://github.com/sydilaxe/organelle-DM48xEn
 Each has up to four settings of its own, and keeps them as you leave them; L2 + Y puts back the usual. *Tail* is how long notes ring on (20 ms to 8 s). *Notes rub together* stirs in a warm growl between notes that are blown together; one alone never changes. *Dirt*, *Brightness*, *Breath noise*, *Vibrato* and *Space* work on all of them. Left stick across (Brick Pro): the first of its own settings.
 
 ### The mic: synthesis
-*MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of twenty-four starting points, from *fold by breath* to *slow wash* and *ringing twin*.
+*MIX* has your **original sound**, not delayed (set it to 0 if you blend it in the interface's own mixer), and one **engine** beside it, or two. They are in groups: your own sound, washes, synths (the Organelle's among them), acoustic; R2 with X or B goes from group to group. An engine that isn't chosen isn't run, which leaves the Brick more room. **Sound** sets all of it to one of twenty-four starting points, from *fold by breath* to *slow wash* and *ringing twin*.
 - **Resynthesis**: the sound built again from up to 48 partials and 16 bands of breath. Pitch and formants move apart from each other; harmonics can be added, and one, two and three octaves under, in any mix, made of your own sound (as *Octaves* does), partials spread, blurred or pulled to a key.
 - **Vocoder**: the sound's spectrum on the synth's oscillators.
 - **Polyphonic synth**, up to eight voices, and **mono synth**, the lightest of them. Loudness plays it; loudness and brightness open the filter.
@@ -88,6 +88,13 @@ Each has up to four settings of its own, and keeps them as you leave them; L2 + 
   - **Follower**: your loudness opens it (below 0: closes it), with its own speed up and down. It goes by the loudest of the last while, so a quiet mic opens it as far as a loud one. In the MPE / WIND area it follows the breath.
   - **Drive** has a page of its own, *DRIVE*: *soft*, or a *preamp* of two transistors as in a guitar pedal, with a tone and a level; **before the filter**, which then tames it, or **after** it, so that the resonance is driven too. The preamp's values are chosen by ear and measuring, not one pedal's.
   - Cutoff, resonance, how far it follows the note, and an envelope for each note. The synth's own FILTER stays as it is.
+- **Washes**, five engines that hold on to your sound or cut it up. They need no note to be found, take chords, noise and voices, and work in both areas (as engine B in MPE / WIND, on what engine A plays):
+  - **Sustainer**: each note blooms into a long tone that dies away, and new ones lie over it, up to eight. *Length* half a second to a minute, *Bloom*, *Darkens* as it dies, *Octave beside* (under or over).
+  - **Ringing strings**: 24 strings that ring when you play near their notes. *Tuned to* the key (*Key* and *Scale* are on its page), all twelve, root and fifth, or the notes heard last; *Ring* up to 30 s; *Buzz*, as a sitar's bridge.
+  - **Smear**: time goes 2 to 64 times slower, so a short breath becomes a long wash.
+  - **Drone**: the last note you held goes on until you hold another as long (*Held for*), with a crossfade. START silences it.
+  - **Shredder**: your sound cut up on the beat, of a **MIDI clock** or of *Tempo*: *Step* from 8 bars to 1/32, how many steps are cut, backwards, repeated in small pieces, moved an octave, or shortened to gaps.
+- **When there is little time left**, grains and washes play fewer at once until there is more again, rather than break up; `log.txt` says so.
 - **ROUTING**, with two engines: what A and B do to each other, with a picture of it. Any two can.
   - *A + B*, a mix, is the usual. *A ring B*: their sums and differences. *A AM B*, *B AM A*: one shakes the other's loudness. *A FM B*, *B FM A*: one bends the other's pitch. *A cross B*: each bends the other. *A vocodes B*, *B vocodes A*: one's spectrum on the other. *You vocode A + B*: yours on both. *A into B*, *B into A*: one goes through the other in place of your sound, and isn't heard beside it: the synth into grains, or the resynthesis into the synth, through its folding, filter and envelope.
   - *Mix, A to B*: how much of each; *Modulation depth*; *Modulator tone*, lower for a rounder modulator and a clearer result; *A and B plain, beside it*.
