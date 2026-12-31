@@ -12,11 +12,11 @@ typedef struct {
     int cc_volume, cc_breath, cc_bright, cc_throat, cc_jaw, cc_tongue, cc_hiss;    /* -1 is off. jaw, tongue: the first two formants */
 } PmParams;
 #define PM_CCS 7
-typedef struct { int on[PN_VOICES], bend[PN_VOICES], press[PN_VOICES], still[PN_VOICES]; float prev[PN_VOICES]; int cc[PM_CCS], num[PM_CCS]; float vol; unsigned frame; } Pm;
+typedef struct { int on[PN_VOICES], bend[PN_VOICES], press[PN_VOICES], still[PN_VOICES]; float prev[PN_VOICES]; int cc[PM_CCS], num[PM_CCS], shine[PN_VOICES]; float vol; unsigned frame; } Pm;
 void pm_values(const Pm *, const PnHeard *, float out[PM_CCS]);         /* 0..1, in the order of PmParams */
 void pm_defaults(PmParams *, int mode);
 void pm_init(Pm *);
 void pm_setup(const PmParams *, PmSend, void *);       /* once per connection: MPE zone and bend range */
-void pm_tick(Pm *, const PmParams *, const PnHeard *, PmSend, void *);   /* after each pn_process */
+void pm_tick(Pm *, const PmParams *, const PnHeard *, PmSend, void *);   /* after each pn_process, and pn_shine for MPE: brightness goes to each note's channel for that note, and to the master channel for the whole */
 void pm_off(Pm *, const PmParams *, PmSend, void *);
 #endif

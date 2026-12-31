@@ -23,7 +23,7 @@ build/pneuma: $(SRC) $(wildcard src/*.h src/*.inc) build/zig/libmbedtls.a
 	$(ZIG) cc $(T) -mcpu=cortex_a53 -O2 $(F) -o $@ src/main.c src/pn_nav.c src/update.c src/awake.c vendor/brick_input.c $(B) build/zig/libmbedtls.a build/o/pn_split.o build/o/pn_midi.o build/o/pn_wind.o build/o/pn_elec.o build/o/pn_dm48.o build/o/pn_mpe.o build/o/pn_scale.o build/o/pn_grain.o build/o/pn_oct.o build/o/pn_filt.o build/o/pn_hiss.o build/o/pn_resyn.o build/o/pn_synth.o build/o/pn_track.o build/o/pn_bank.o build/o/pn_voc.o build/o/pn_wash.o build/o/pn_tape.o build/o/pn_wav.o build/o/pn_fx.o build/sdl/libSDL2-2.0.so.0 -lm -lpthread -ldl -Wl,--allow-shlib-undefined -s
 FX := src/pn_fx.c src/pn_oct.c src/pn_filt.c src/pn_hiss.c src/pn_split.c src/pn_resyn.c src/pn_synth.c src/pn_grain.c src/pn_scale.c src/pn_track.c src/pn_bank.c src/pn_voc.c src/pn_wash.c src/pn_tape.c
 # make -j4 test runs them side by side
-test: t-awake t-wash t-chord t-track t-filt t-hiss t-switch t-lfo t-dm48 t-mpe t-midi t-app t-tune t-fx t-update
+test: t-awake t-wash t-shine t-chord t-track t-filt t-hiss t-switch t-lfo t-dm48 t-mpe t-midi t-app t-tune t-fx t-update
 t-update: build/pn-host
 	python3 tests/update_test.py build/pn-host
 t-switch: build/pn-host
@@ -52,12 +52,14 @@ t-awake:
 	mkdir -p build && cc -O2 -Wall -o build/awake tests/awake.c src/awake.c && ./build/awake
 t-wash:
 	mkdir -p build && cc -O2 -g -fsanitize=address,undefined -Wall -Wno-misleading-indentation -o build/wash tests/wash.c src/pn_wash.c src/pn_scale.c -lm && ./build/wash
+t-shine:
+	mkdir -p build && cc -O2 -g -fsanitize=address,undefined -Wall -Wno-misleading-indentation -o build/shine tests/shine.c src/pn_split.c src/pn_midi.c -lm && ./build/shine
 t-tune:
 	python3 tools/tunings.py --check && python3 tools/tune.py --check
 t-fx: build/pn-host
 	cc -O2 -g -fsanitize=address,undefined -o build/fx tests/fx.c $(FX) -lm && cc -O2 -o build/hear tests/hear.c src/pn_hiss.c src/pn_track.c src/pn_split.c src/pn_midi.c -lm
 	python3 tests/fx_test.py build/pn-host
-.PHONY: package test t-awake t-wash t-chord t-track t-filt t-hiss t-switch t-lfo t-dm48 t-update t-mpe t-midi t-app t-tune t-fx
+.PHONY: package test t-awake t-wash t-shine t-chord t-track t-filt t-hiss t-switch t-lfo t-dm48 t-update t-mpe t-midi t-app t-tune t-fx
 SDL2 ?= $(firstword $(wildcard /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0))
 build/pn-host: $(SRC) $(wildcard src/*.h src/*.inc) build/host/libmbedtls.a
 	mkdir -p build && cc -g -O2 $(F) -o $@ $(SRC) build/host/libmbedtls.a $(SDL2) -lm -lpthread -ldl

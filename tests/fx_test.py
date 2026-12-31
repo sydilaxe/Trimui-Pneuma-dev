@@ -182,5 +182,6 @@ msgs=lambda b,s:[b[i:i+3] for i in range(len(b)-2) if b[i]==s and b[i+1]<128 and
 with ThreadPoolExecutor(2) as p:(m,r1),(n,r2)=p.map(lambda a:app(*a),[('What plays=2\nSend MIDI=1\n',5),('What plays=2\nSend MIDI=3\nCC: 1st formant, jaw=20\nCC: loudness=-1\nNotes from=1\n',5,bytes([0x90,57,90]))])
 on={k[1] for c in range(0x91,0x95) for k in msgs(m,c) if k[2]};ok('the app sends what it hears as MPE: C, and the chord',{60,64,67}<=on,str(on))
 ok('and its loudness, breath, brightness, throat and two formants as CCs',all(any(k[1]==c for k in msgs(m,0xb0)) for c in(11,2,74,71,16,17)))
+last=[[k[2] for k in msgs(m,0xb0|c) if k[1]==74] for c in(1,2,3,4) if any(k[2] for k in msgs(m,0x90|c))];ok('each note of the chord with a brightness of its own',len(last)>2 and all(last) and len({x[-1] for x in last})>1,str([x[-3:] for x in last]))
 on={k[1] for k in msgs(n,0x90) if k[2]};ok('chords on one channel',{60,64,67}<=on,str(on));cc={k[1] for k in msgs(n,0xb0)};ok('CC numbers as chosen, or off',20 in cc and 16 not in cc and 11 not in cc,str(cc));ok('a clean end',r1 in(0,-15) and r2 in(0,-15),str((r1,r2)))
 print(bad and '%d FAILED'%bad or 'all passed');sys.exit(bad>0)

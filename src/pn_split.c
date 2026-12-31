@@ -30,6 +30,7 @@ struct Pn {
     float fm[2],fr[2][7],fsure,lcos[2*LB],oct[430];unsigned fat[2];
     float pmag[PN_WINDOW/2+1],psm[PN_WINDOW/2+1];
     C a[PN_WINDOW];
+    float shine[PN_VOICES],shone[PN_VOICES];float all;unsigned shfr;
 };
 unsigned pn_size(void){ return sizeof(Pn); }
 static float rnd(Pn*s){ s->rng=s->rng*1664525u+1013904223u; return (float)(s->rng>>8)/8388608.f-1.f; }
@@ -327,3 +328,38 @@ void pn_bands(const Pn*s,float*o,int n,float lo,float hi){
         float d=1+(20*log10f(x*(4.f/PN_WINDOW)+1e-7f)+6)/72;o[i]=clampf(d,0,1);}
 }
 const PnHeard *pn_heard(const Pn*s){return &s->heard;}
+/* ---- each note's own brightness: its overtones, told from the others'. One that two notes share is divided as the overtones each has to itself,
+ * on either side of it, say; a note with none to itself (the upper of an octave) has what the others leave ---- */
+#define SH_H 128
+#define SH_TOP 10000.f
+#ifndef SH_NEAR
+#define SH_NEAR 2.5f              /* bins: closer than this, two overtones are one peak */
+#endif
+void pn_shine(Pn*s,const PnParams*P,PnHeard*h){
+    static const float bin=(float)PN_RATE/PN_WINDOW;float pw[PN_VOICES][SH_H+1],ex[PN_VOICES][SH_H+1];unsigned char own[PN_VOICES][SH_H+1];int nh[PN_VOICES]={0},any[PN_VOICES]={0},n=0;
+    if(s->shfr==h->frame){memcpy(h->shine,s->shine,sizeof h->shine);return;}
+    const float was=s->all;s->all=h->bright;s->shfr=h->frame;
+    for(int v=0;v<PN_VOICES;v++)n+=h->hz[v]>0;
+    if(n<2){for(int v=0;v<PN_VOICES;v++){const float f=h->hz[v],d=f>0&&s->shone[v]>0&&fabsf(s->shone[v]/f-1)<.04f?(s->shine[v]-was)*.65f:0;h->shine[v]=s->shine[v]=h->bright+d;s->shone[v]=f;}return;}       /* one note: all of it is its own. After a chord, without a jump */
+    for(int v=0;v<PN_VOICES;v++)if(h->hz[v]>0){const float f=h->hz[v];int m=(int)(SH_TOP/f);nh[v]=m=m>SH_H?SH_H:m;
+        for(int k=1;k<=m;k++){const float t=f*k,c=t/bin;float w=1.2f+.004f*c;const float lim=.4f*f/bin;w=w>4?4:w;w=w>lim?lim:w;int a=(int)ceilf(c-w),b=(int)(c+w);float x=0;for(int j=a<1?1:a;j<=b&&j<PN_WINDOW/2;j++)if(s->pmag[j]>x)x=s->pmag[j];
+            const float fl=1.9f*s->nfl[(int)(c+.5f)];x=x*x-fl*fl;pw[v][k]=x>0?x:0;own[v][k]=1;
+            for(int u=0;u<PN_VOICES;u++)if(u!=v&&h->hz[u]>0){const float q=rintf(t/h->hz[u]);if(q>=1&&fabsf(q*h->hz[u]-t)<SH_NEAR*bin)own[v][k]=0;}
+            any[v]+=own[v][k];}}
+    for(int v=0;v<PN_VOICES;v++)if(any[v]){int lo=0;float sx=0,sy=0,sxx=0,sxy=0,sw=0,g0;       /* past the last it has to itself: as they fall */
+        for(int k=1;k<=nh[v];k++)if(own[v][k]&&pw[v][k]>0){const float lx=log2f((float)k),ly=log2f(pw[v][k]),w=1.f/k;sw+=w;sx+=w*lx;sy+=w*ly;sxx+=w*lx*lx;sxy+=w*lx*ly;}
+        {const float d=sw*sxx-sx*sx;g0=d>.02f*sw*sw?clampf((sw*sxy-sx*sy)/d,-6,0):-2;}
+        for(int k=1;k<=nh[v];k++){if(own[v][k]){ex[v][k]=pw[v][k];lo=k;continue;}
+            int up=k+1;while(up<=nh[v]&&!own[v][up])up++;
+            if(lo&&up<=nh[v]){const float g=log2f((float)k/lo)/log2f((float)up/lo);ex[v][k]=expf((1-g)*logf(pw[v][lo]+1e-12f)+g*logf(pw[v][up]+1e-12f));}else{const int o=lo?lo:up;ex[v][k]=pw[v][o]*powf((float)k/o,g0);}}}
+    for(int v=0;v<PN_VOICES;v++){if(!nh[v])continue;const float f=h->hz[v];float e=0,c=0;
+        for(int k=1;k<=nh[v];k++){float x=pw[v][k];
+            if(!own[v][k]){float oth=0;int with=0;for(int u=0;u<PN_VOICES;u++)if(u!=v&&nh[u]){const int q=(int)(f*k/h->hz[u]+.5f);if(q>=1&&q<=nh[u]&&fabsf(q*h->hz[u]-f*k)<SH_NEAR*bin){if(any[u])oth+=ex[u][q];else with=1;}}
+                x=any[v]?with&&x>ex[v][k]+oth?ex[v][k]:x*ex[v][k]/(ex[v][k]+oth+1e-12f):x>oth?x-oth:0;}
+            e+=x;c+=x*log2f((float)k);}
+        float to=h->bright;
+        if(e>1e-9f){const float x=log2f(f/110),y=c/e;to=P->light>P->dark?(y+P->per*x-P->dark)/(P->light-P->dark):.5f+(y-s->fy-clampf((s->fxy-.05f)/(s->fxx+.1f),-1.1f,.1f)*(x-s->fx_))/(3.2f*sqrtf(s->fr2));to=clampf(to,0,1);}
+        if(!(s->shone[v]>0)||fabsf(s->shone[v]/f-1)>.04f)s->shine[v]=h->bright;       /* a new note starts with the brightness of it all */
+        s->shone[v]=f;s->shine[v]+=(to-s->shine[v])*.35f;}
+    for(int v=0;v<PN_VOICES;v++){if(!(h->hz[v]>0))s->shone[v]=0,s->shine[v]=h->bright;h->shine[v]=s->shine[v];}
+}

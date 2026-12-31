@@ -5,7 +5,7 @@ static int c7(float x){ int v=(int)(x*127+.5f);return v<0?0:v>127?127:v; }
 static int chan(const PmParams*p,int v){ return p->mode==PM_MPE?1+v:p->channel; }
 static float loud(float lev){ float db=20*log10f(lev+1e-7f);db=(db+48)/42;return db<0?0:db>1?1:db; }   /* -48..-6 dB */
 void pm_defaults(PmParams*p,int mode){ PmParams d={mode,0,mode==PM_MPE?48:2,3.6f,0,11,2,74,71,16,17,18};*p=d; }
-void pm_init(Pm*m){ memset(m,0,sizeof *m);for(int i=0;i<PN_VOICES;i++){m->on[i]=-1;m->bend[i]=8192;m->press[i]=-1;}for(int i=0;i<PM_CCS;i++)m->cc[i]=m->num[i]=-1; }
+void pm_init(Pm*m){ memset(m,0,sizeof *m);for(int i=0;i<PN_VOICES;i++){m->on[i]=-1;m->bend[i]=8192;m->press[i]=m->shine[i]=-1;}for(int i=0;i<PM_CCS;i++)m->cc[i]=m->num[i]=-1; }
 static const float flo[2]={250,600},foct[2]={2,2.1f};       /* 250 to 1000 Hz, 600 to 2570 */
 static float where(int i,float hz){ float x=log2f((hz>1?hz:1)/flo[i])/foct[i];return x<0?0:x>1?1:x; }
 void pm_values(const Pm*m,const PnHeard*h,float o[PM_CCS]){ o[0]=m->vol;o[1]=h->air;o[2]=h->bright;o[3]=h->throat;o[4]=where(0,h->form[0]);o[5]=where(1,h->form[1]);o[6]=h->hiss; }
@@ -29,9 +29,9 @@ void pm_tick(Pm*m,const PmParams*p,const PnHeard*h,PmSend s,void*u){
     float vol=loud(h->level);m->vol+=(vol-m->vol)*(vol>m->vol?.7f:.4f);
     /* the CCs first: a note starts with its sound already set */
     int num[PM_CCS]={p->cc_volume,p->cc_breath,p->cc_bright,p->cc_throat,p->cc_jaw,p->cc_tongue,p->cc_hiss};float val[PM_CCS];pm_values(m,h,val);
-    for(int i=0;i<PM_CCS;i++){if(num[i]!=m->num[i])m->num[i]=num[i],m->cc[i]=-1;if(num[i]<0||(i&&i<6&&!h->n))continue;int v=c7(val[i]),d=v-m->cc[i];
-        if(m->cc[i]<0||d>1||d<-1||(d&&(v==0||v==127))){m->cc[i]=v;s(u,0xb0|(p->mode==PM_MPE?0:p->channel),num[i],v);
-            if(i==2&&p->mode==PM_MPE)for(int c=0;c<PN_VOICES;c++)if(h->hz[c]>0)s(u,0xb0|(1+c),num[i],v);}}
+    for(int i=0;i<PM_CCS;i++){if(num[i]!=m->num[i]){m->num[i]=num[i];m->cc[i]=-1;if(i==2)for(int c=0;c<PN_VOICES;c++)m->shine[c]=-1;}if(num[i]<0||(i&&i<6&&!h->n))continue;int v=c7(val[i]),d=v-m->cc[i];
+        if(m->cc[i]<0||d>1||d<-1||(d&&(v==0||v==127))){m->cc[i]=v;s(u,0xb0|(p->mode==PM_MPE?0:p->channel),num[i],v);}}
+    if(p->mode==PM_MPE&&num[2]>=0)for(int c=0;c<PN_VOICES;c++)if(h->hz[c]>0){int v=c7(h->shine[c]),d=v-m->shine[c];if(m->shine[c]<0||d>1||d<-1||(d&&(v==0||v==127))){m->shine[c]=v;s(u,0xb0|(1+c),num[2],v);}}      /* each note's own */
     int solo=-1;if(p->mode==PM_MONO){float b=0;for(int v=0;v<PN_VOICES;v++)if(h->hz[v]>0&&h->amp[v]*(m->on[v]>=0?1.3f:1)>b){b=h->amp[v]*(m->on[v]>=0?1.3f:1);solo=v;}}
     for(int v=0;v<PN_VOICES;v++)if(!(h->hz[v]>0)||(p->mode==PM_MONO&&v!=solo))off(m,p,v,s,u);
     for(int v=0;v<PN_VOICES;v++){
