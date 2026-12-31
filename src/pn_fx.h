@@ -34,6 +34,7 @@ typedef struct {
     int   harmony, keep;               /* keep: the synth's waveform stays as it is */
     float arp; int order;              /* notes a second, one at a time; 0: together */
     float ease; int firm;              /* the ears: pn_track's */
+    int   octaves;                     /* 1: it may play two notes an octave apart, as a harmonica with the tongue between them. Exactly so they repeat like one: for others that is what they are */
     float lo, hi;                      /* the instrument's lowest and highest note, Hz; 0: any */
     unsigned struck;                   /* for FX_PLAYED: the notes (bits) just begun */
     float wave;                        /* the slow wave, Hz */
@@ -45,7 +46,7 @@ typedef struct { PrOut r; float table[1025], hz[PN_VOICES], amp[PN_VOICES], form
 typedef struct {
     Pr pr; PyWave wave; int noise;                                               /* the listening thread's */
     FxNews news[3]; int back, front; atomic_int mid;                  /* handed over without waiting */
-    PrRender rr; Py py; Pv pv; Pg pg; Po po, deep; Pl pl; Pt pt; Pb pb; int seen, twos, chord, unsure, alone; float gain, lv[4], mouth[2], beat, env, ea, eb, em, ed; int step, near[PY_VOICES]; unsigned rng;       /* the audio thread's */
+    PrRender rr; Py py; Pv pv; Pg pg; Po po, deep; Pl pl; Pt pt; Pb pb; int seen, twos, chord, unsure, alone, twin, since; float even, single, both[2]; float gain, lv[4], mouth[2], beat, env, ea, eb, em, ed; int step, near[PY_VOICES]; unsigned rng;       /* the audio thread's */
     struct { int route; float open, e[2], m[2][2], d, amt, plain, line[2][2][512], back[2], iv[2], bal, oct, filt; unsigned at; Pv pv; } x;                                 /* the routing */
     Ph ph; float br; _Atomic float sib, mute;       /* s sounds: how much of what comes in; and no voice under them */
     atomic_int fed; float alt[8192];        /* fed: the resynthesis is made from the other engine; its sound, by the same count as the mic's. The listening is given it, FX_LATE behind, so that it is all there */

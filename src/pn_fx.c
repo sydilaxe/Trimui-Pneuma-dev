@@ -52,7 +52,7 @@ void fx_listen(Fx *s, const FxParams *P, const Pn *in, unsigned at)
  * and all its partials together say how high. If not, it was a chord's common period, or the last note still ringing under the new one */
 static void listen(Fx *s, const FxParams *P)
 {
-    if (!P->chords || P->deaf) { s->pt.hint = 0; s->chord = s->twos = 0; atomic_store(&s->many, 0); for (int v = 0; v < PB_VOICES; v++) atomic_store(&s->note[v], v ? 0 : s->pt.out), atomic_store(&s->vol[v], !v); return; }
+    if (!P->chords || P->deaf) { s->pt.hint = 0; s->chord = s->twos = s->twin = 0; atomic_store(&s->many, 0); for (int v = 0; v < PB_VOICES; v++) atomic_store(&s->note[v], v ? 0 : s->pt.out), atomic_store(&s->vol[v], !v); return; }
     if (s->pb.looks == s->seen) return;
     s->seen = s->pb.looks; float better = 0, one = s->pt.hz > 0 ? pb_explains(&s->pb, s->pt.hz, &better) : 0, a = 0, f = 0; for (int v = 0; v < PB_VOICES; v++) if (s->pb.hz[v] > 0 && s->pb.amp[v] > a) a = s->pb.amp[v], f = s->pb.hz[v];
     if (f > 0 && s->pt.hz > 0) { float q = f / s->pt.hz, k = rintf(q); if (k >= 2 && fabsf(q - k) < .1f * k) f = 0; }       /* only its overtone: no news */
@@ -66,7 +66,10 @@ static void listen(Fx *s, const FxParams *P)
     if (one > .8f && s->alone == AFTER) {                                              /* hollow: the odd harmonics over the even ones, as in a clarinet or a mute */
         float odd = 1e-9f, even = 1e-9f; for (int i = 0; i < s->pb.np; i++) { int k = (int)lrintf(s->pb.pf[i] / better); if (k >= 2 && k <= 7) { if (k & 1) odd += s->pb.pa[i]; else even += s->pb.pa[i]; } }
         float q = odd + even > .01f * s->pt.rms ? odd / (odd + even) : .5f, was = atomic_load(&s->hollow); atomic_store(&s->hollow, was + (q - was) * .08f); }
-    atomic_store(&s->many, s->chord); for (int v = 0; v < PB_VOICES; v++) atomic_store(&s->note[v], s->chord ? s->pb.hz[v] : v ? 0 : s->pt.out), atomic_store(&s->vol[v], s->chord ? s->pb.amp[v] : !v);
+    /* two an octave apart: the first is there at once, the other once the even overtones have stood out for 27 ms, and until they don't */
+    if (!P->octaves || s->chord || s->pt.hz <= 0) s->single = 0, s->twin = 0;
+    else { if (s->single <= 0 || fabsf(log2f(s->pt.hz / s->single)) > .05f) s->since = 0, s->even = 0, s->twin = 0; s->single = s->pt.hz; s->since++; s->even += (pb_twin(&s->pb, s->pt.hz) - s->even) * (s->since < 12 ? 1.f / s->since : .04f); s->twin = s->since >= 10 && s->even > (s->twin ? .5f : .8f); }
+    atomic_store(&s->many, s->chord); for (int v = 0; v < PB_VOICES; v++) atomic_store(&s->note[v], s->chord ? s->pb.hz[v] : v > s->twin ? 0 : s->pt.out * (1 + v)), atomic_store(&s->vol[v], s->chord ? s->pb.amp[v] : v <= s->twin);
 }
 /* a note so many steps of the scale from another, in semitones */
 static int steps(int scale, int key, int note, int n) { int k = ps_snap(scale ? scale : 1, key, note), d = n < 0 ? -1 : 1, x = k; for (int c = 0; c != n;) { x += d; if (x < 1 || x > 126) break; if (ps_snap(scale ? scale : 1, key, x) == x) c += d; } return x - k; }
@@ -138,7 +141,7 @@ void fx_play(Fx *s, const FxParams *P, const float *in, float *L, float *R, floa
         if (atomic_load(&s->mid) & 4) { s->front = atomic_exchange(&s->mid, s->front) & 3; prr_new(&s->rr, &s->news[s->front].r); py_newtable(&s->py, s->news[s->front].table); }
         const FxNews *w = &s->news[s->front]; s->pt.solo = !P->chords; s->pt.ease = s->pb.ease = P->ease; s->pt.firm = s->pb.firm = P->firm; s->pt.lo = s->pb.lo = P->lo; s->pt.hi = s->pb.hi = P->hi; pt_track(&s->pt, as, k, P->deaf ? 9 : P->gate); if (P->chords && !P->deaf) pb_process(&s->pb, as, k, s->pt.rms, P->gate); listen(s, P); if (mute) { /* only hidden: it goes on listening, so that a bright note taken for an s soon proves to be one */ s->pt.out = 0; for (int v = 0; v < PB_VOICES; v++) atomic_store(&s->note[v], 0); } if (s->ph.s < .25f || s->ph.held > 16800) s->br = s->pt.bright; unsigned at = atomic_load(&s->at) + k; atomic_store(&s->hist[at / 256 & 63], s->pt.out); atomic_store(&s->at, at);
         float hz = s->pt.out, one = 1, rms = s->pt.rms, to = rms > P->gate ? 1 : rms < .6f * P->gate ? 0 : s->gain > .5f; for (int j = 0; j < k; j++) { s->gain += (to - s->gain) * (to > s->gain ? .02f : .0015f); g[j] = s->gain; }
-        const float *nh = &hz, *nv = &one; int nn = 1; if (P->from) nh = P->play, nv = P->vol, nn = P->nplay; else if (mute) one = 0; else if (s->chord) nh = s->pb.hz, nv = s->pb.amp, nn = PN_VOICES;
+        const float *nh = &hz, *nv = &one; int nn = 1; if (P->from) nh = P->play, nv = P->vol, nn = P->nplay; else if (mute) one = 0; else if (s->chord) nh = s->pb.hz, nv = s->pb.amp, nn = PN_VOICES; else if (s->twin) { static const float full[2] = {1, 1}; s->both[0] = hz; s->both[1] = 2 * hz; nh = s->both; nv = full; nn = 2; }
         nn = score(s, P, &nh, &nv, nn, k); PyParams Y = P->Y; Y.follow = follow(s, P, x, k); for (int q = 0; q < 2; q++) s->mouth[q] += (w->form[q] > 0 ? w->form[q] - s->mouth[q] : 0) * .06f, Y.mouth[q] = s->mouth[q] * powf(2, P->R.formant / 12);
         float top = 60; for (int v = 0; v < nn; v++) if (nh[v] * powf(2, P->Y.octave) > top) top = nh[v] * powf(2, P->Y.octave); atomic_store(&s->top, top); atomic_store(&s->hz, hz); atomic_store(&s->bright, s->br); atomic_store(&s->loud, rms); { float t = atomic_load(&s->slow) + P->wave * k / 48000; atomic_store(&s->slow, t - floorf(t)); }
         float smooth = s->pt.out > 0 ? s->pt.out * .22f : 60; smooth = (smooth < 22 ? 22 : smooth > 70 ? 70 : smooth) * 6.2832f / 48000;        /* slower for a low note, whose own waves would pass for a flutter */

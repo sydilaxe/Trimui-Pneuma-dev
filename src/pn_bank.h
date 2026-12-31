@@ -12,3 +12,4 @@ typedef struct {
 void pb_init(Pb *);
 void pb_process(Pb *, const float *in, int n, float level, float gate);
 float pb_explains(const Pb *, float hz, float *better);        /* how much of what sounds (0..1) belongs to this one note; and the note as all its partials have it */
+float pb_twin(const Pb *, float hz);                           /* over .8 or so, for a while: the note an octave higher sounds too */
