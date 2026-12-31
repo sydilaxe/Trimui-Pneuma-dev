@@ -1,4 +1,4 @@
-# Pneuma 0.14.2
+# Pneuma 0.14.3
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -94,7 +94,7 @@ Each has up to four settings of its own, and keeps them as you leave them; L2 + 
   - *Into*: the resynthesis can be made from another engine too (grains rebuilt from their partials, a little later). An instrument has no way in, nor the synth from the vocoder, which plays on it.
 - **LFOS**: eight. Each has a setting it goes to, an amount (below 0 the other way up), a wave (sine, triangle, ramps, square, random steps, random and smooth), a speed from 50 s long to 20 a second, and where it starts. Or in *sync*, from 8 bars to 1/32, dotted and triplets too: with a MIDI clock from any port, else with *Tempo*. For more than one setting, choose the LFO under *Moved by* in their details. They work in the MPE area too, on the instruments' own settings as well.
 - *NOTES*: *Harmony* adds notes in the key (a third, a fifth, both, a sixth or an octave under); *One after another* plays them in turn.
-- *NOTES*, *You play*: the instrument. It then listens only for notes that one can play, and for one at a time where it has no chords: fewer wrong octaves. For a **harmonica** it also listens for two notes exactly an octave apart (tongue-blocked), which repeat like one: the upper one joins about 40 ms after the lower. It finds the clear ones, not all.
+- *NOTES*, *You play*: the instrument. It then listens only for notes that one can play, and for one at a time where it has no chords: fewer wrong octaves. For a **harmonica** it also listens for two notes exactly an octave apart (tongue-blocked), which repeat like one: the upper one is there at once or some 40 ms after the lower. It has to be about as loud as the lower.
 - **Portamento** (*NOTES*): the time from one note to the next, which smooths small steps too; between all notes, or slurred ones only, where a tongued note starts on its own pitch. **Legato**: a slurred note only changes the pitch, and nothing starts again. The wind instruments have a portamento of their own (*SOUND*).
 - *Notes from*: what it hears, MIDI (say, a DM48X), or a drone, for sounds with no pitch.
 - **F1 (or F2) records a phrase** of the sound (up to 30 s); again plays it round in place of the mic, through whichever engines are chosen, so you hear every change as you make it; and again goes back to live. It works in *taken apart* too. Each phrase is kept in the app's folder on the card, `MUOS/application/Pneuma/phrases`: the sound as it came in (`phrase 001.wav`) and the settings it was played with (`phrase 001.txt`). *SETUP*, *Play a saved one* plays them again, and any other .wav you put there, up to 30 s; *Save each phrase* turns the keeping off. For the resynthesis alone, *SETUP*, *F1 records*: *partials* keeps it (up to 20 s) in a form that *Phrase speed* can slow down, stop or turn round. Hold L1 to freeze.
@@ -173,6 +173,8 @@ Made from the controllers' own set files and tested with their messages, not yet
 Hold MENU: the interface for output and input, the pair of channels to use, the buffer, and how it runs (the delay, dropouts). **MORE** has a test of the round trip (with a cable from output to input), the driver, the audio mode and Wi-Fi. Choices are kept for each interface. *IN CH* is the pair the mic is on; the mix starts at *OUT CH*, and the pedal outputs follow it.
 
 If the interface leaves USB, a line across the top says so until it is back, and it is taken up again by itself. `log.txt` in the app's folder has the time, what the system said about it, what was playing and how loud it came in and went out. It is written afresh at each start: copy it before that to send it.
+
+MustardOS slows the processor to a fifth when no button has been pressed for some minutes, as when you only play. Pneuma asks it not to, and looks once a second: if it was slowed all the same, it is back at full speed at once, and `log.txt` says so (AWAKE). An empty file named `no_keep_awake` in the app's folder leaves it be.
 
 While Pneuma runs, the sound has a processor core of its own, the processor runs at full speed, and Wi-Fi goes off once it has looked for an update; all of it is put back when you leave. `export PN_WIFI=1` in `launch.sh` keeps Wi-Fi on. The package has a newer USB audio driver for interfaces that suit it. If a run with it ends badly the next start uses the built-in one, until you choose the newer one again under MORE.
 

@@ -21,6 +21,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "appupdate.h"
+#include "awake.h"
 #include "uapanel.h"
 #include "update.h"
 #include "brick_input.h"
@@ -945,6 +946,8 @@ int main(int argc, char **argv)
         else { PnAction a[8]; int n = pn_tick(&nav, SDL_GetTicks(), a, 8); for (int i = 0; i < n; i++) act(&a[i]); }
         { MidiEv junk[64]; while (midi_poll(junk, 64) == 64) ; } look_ports(); nanos(); cal_tick();
         int nt = ua_tick(); for (int b = 1; b <= UA_NOTE_LAST; b <<= 1) if (nt & b) { char x[96]; say(ua_note_text(b, x, sizeof x)); perf_log("AUDIO", "%s", x); }
+        { static Uint32 at; static int slowed, said, off = -1; if (off < 0) off = access("no_keep_awake", F_OK) == 0; if (!off && SDL_GetTicks() - at > 1000) { char was[40]; at = SDL_GetTicks(); const int r = awake_look("", was, sizeof was);
+            if (r > 0 && ++slowed <= 20) perf_log("AWAKE", "the processor had been slowed (%s): back at full speed (%d so far)", was, slowed); else if (r < 0 && !said) said = 1, perf_log("AWAKE", "the processor is on %s and can't be put back", was); } }
         phrases(); if (upd_tick(SDL_GetTicks(), pop || pre_open || uap_is_open() || atomic_load(&phrase_is) == PR_RECORD || atomic_load(&tape.state) == TP_RECORD)) go_on = 0, again = RELAUNCH_STATUS;
         { static int net = 1; if (net && upd_idle()) net = 0, ua_wifi(0); UaStatus s; ua_status(&s); if (fake_usb) snprintf(s.key_out, sizeof s.key_out, "%s", fake_usb == 1 ? "1" : ""), strcpy(s.out_name, "Test, USB Audio"), s.out_auto = 1; told(&s); atomic_store(&in_pair, s.in_pair); atomic_store(&out_pair, s.out_pair); }       /* nothing more to ask GitHub: the audio mode may turn Wi-Fi off */
         draw(); if (script && *script && ++fr > 20 && fr % 6 == 0) { char c = *script++; if (c == '!') { char p[60]; sprintf(p, "shot%d.ppm", shot++); FILE *f = fopen(p, "wb"); if (!f) continue; fprintf(f, "P6 %d %d 255\n", W, H); for (int i = 0; i < W * H; i++) fputc(fb[i] >> 16, f), fputc(fb[i] >> 8, f), fputc(fb[i], f); fclose(f); } else { const char *ks = "udlrabxyLR[]stm12", *q = strchr(ks, c); if (c == 'U') fake_usb = fake_usb == 1 ? 2 : 1; else if (c == 'm' || c == 'n') { if (menu(c == 'm')) go_on = 0; } else if (c == 's' || c == 'S' || c == 'e') { if (c != 'e') sel(1); if (c != 'S') sel(0); } else if (c == 'f' || c == 'F') button(BI_L2, c == 'f'); else if (q) { button(q - ks, 1); button(q - ks, 0); } } }
