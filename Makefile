@@ -49,9 +49,9 @@ t-midi: build/pn-host
 t-app: build/pn-host
 	python3 tests/app_test.py build/pn-host
 t-awake:
-	cc -O2 -Wall -o build/awake tests/awake.c src/awake.c && ./build/awake
+	mkdir -p build && cc -O2 -Wall -o build/awake tests/awake.c src/awake.c && ./build/awake
 t-wash:
-	cc -O2 -g -fsanitize=address,undefined -Wall -Wno-misleading-indentation -o build/wash tests/wash.c src/pn_wash.c src/pn_scale.c -lm && ./build/wash
+	mkdir -p build && cc -O2 -g -fsanitize=address,undefined -Wall -Wno-misleading-indentation -o build/wash tests/wash.c src/pn_wash.c src/pn_scale.c -lm && ./build/wash
 t-tune:
 	python3 tools/tunings.py --check && python3 tools/tune.py --check
 t-fx: build/pn-host
