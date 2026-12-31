@@ -265,7 +265,7 @@ static void *worker(void *u)
         p.body = p.body < -1 ? -1 : p.body > 1 ? 1 : p.body; pn_process(s, &p, in, l, r, fp, 512); PnHeard hd = *pn_heard(s);
         if (mode == M_FX) { FxParams f; fx_params(&f); while (atomic_load(&phrase_go) > 0) { atomic_fetch_sub(&phrase_go, 1); pr_next(&fx.pr); } fx_listen(&fx, &f, s, rd); atomic_store(&phrase_is, fx.pr.state); atomic_store(&phrase_s, pr_seconds(&fx.pr));
             hd.n = 0; for (int i = 0; i < PN_VOICES; i++) { hd.hz[i] = hd.level > 0 ? atomic_load(&fx.note[i]) : 0; hd.amp[i] = atomic_load(&fx.vol[i]); hd.n += hd.hz[i] > 0; } }        /* from the quick ears */
-        if (sent) pm_tick(&mo, &op, &hd, to_port, 0);
+        if (sent) pn_shine(s, &p, &hd), pm_tick(&mo, &op, &hd, to_port, 0);
         { float v[64]; static float vol; for (int i = 0; i < PN_VOICES; i++) atomic_store(&h_hz[i], hd.hz[i]); Pm show = {.vol = vol}; pm_values(&show, &hd, v); v[0] = hd.level > 0 ? (20 * log10f(hd.level) + 48) / 42 : 0; v[0] = v[0] < 0 ? 0 : v[0] > 1 ? 1 : v[0]; vol = v[0]; for (int i = 0; i < PM_CCS; i++) atomic_store(&h_val[i], v[i]); atomic_store(&h_sure, hd.sure); for (int i = 0; i < 2; i++) atomic_store(&h_form[i], hd.form[i]); pn_bands(s, v, 64, 80, 8000); for (int i = 0; i < 64; i++) atomic_store(&h_band[i], v[i]); }
         unsigned o = atomic_load(&out_w); for (int i = 0; i < 512; i++) mic_l[(o + i) & 8191] = l[i], mic_r[(o + i) & 8191] = r[i]; for (int k = 0; k < PN_FEEDS; k++) for (int i = 0; i < 512; i++) mic_f[k][(o + i) & 8191] = fd[k][i]; atomic_store(&out_w, o + 512); }
     free(s); return NULL;

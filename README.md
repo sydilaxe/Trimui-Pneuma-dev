@@ -1,4 +1,4 @@
-# Pneuma 0.15.0
+# Pneuma 0.16.0
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -133,7 +133,7 @@ The meters beside the spectrum. Each can move any setting of the synthesis (**A*
 Tone and breath on their own, body size, a replacement sound that follows notes, chords and bends, freeze, a hall for the breath alone. It comes 64 ms late: hear yourself straight from the interface.
 
 ### MIDI from the mic
-Notes and chords (up to four) with their bends, as MPE, one note or chords on one channel, and seven CCs for the whole sound, each on any number or off: loudness 11, breath noise 2, brightness 74, the middle's brightness 71, first formant (jaw) 16, second formant (tongue) 17, S sounds 18. Formants are found best in a low voice, under about A3; higher up the harmonics are too far apart to show them, so they move slowly there, then stay, and their red lines fade.
+Notes and chords (up to four) with their bends, as MPE, one note or chords on one channel, and seven CCs for the whole sound, each on any number or off: loudness 11, breath noise 2, brightness 74, the middle's brightness 71, first formant (jaw) 16, second formant (tongue) 17, S sounds 18. Over MPE each note of a chord also has its own brightness on its own channel (same CC): its overtones told from the others', and one that two notes share divided between them. The whole sound's stays on the master channel. Formants are found best in a low voice, under about A3; higher up the harmonics are too far apart to show them, so they move slowly there, then stay, and their red lines fade.
 
 ### Korg nanoKONTROL Studio and nanoKEY Studio
 Plug one in and its knobs and sliders have the settings that matter, with the controller numbers it came with; nothing to set up. The foot of the screen names each as it moves. A knob takes a setting up only from where it stands, so nothing jumps: if they are apart, it says which way to turn. What they send isn't played, and doesn't go on to other ports.

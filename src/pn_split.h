@@ -28,13 +28,14 @@ typedef struct {
                       where dark and bright are for this kind of instrument (at A2). Dark and light both 0: it learns the player's */
 } PnParams;
 /* what the last frame heard (a frame is 512 samples, 10.7 ms). A voice keeps its slot while its note lasts. */
-typedef struct { unsigned frame; int n; float hz[PN_VOICES], amp[PN_VOICES]; float level, bright, throat, air, form[2], sure, hiss; } PnHeard;       /* hiss: PnParams' own; throat: how bright the middle, 350 to 3200 Hz, is; bright: how far the overtones reach, for that note, against what this player's do. form: the first two formants, Hz (jaw and tongue, in a voice); they stay where they were in silence */
+typedef struct { unsigned frame; int n; float hz[PN_VOICES], amp[PN_VOICES]; float level, bright, throat, air, form[2], sure, hiss, shine[PN_VOICES]; } PnHeard;       /* hiss: PnParams' own; throat: how bright the middle, 350 to 3200 Hz, is; bright: how far the overtones reach, for that note, against what this player's do. form: the first two formants, Hz (jaw and tongue, in a voice); they stay where they were in silence */
 typedef struct Pn Pn;
 unsigned pn_size(void);
 void pn_init(Pn *);
 void pn_panic(Pn *);                       /* silence now: tails, held sound and all */
 void pn_process(Pn *, const PnParams *, const float *in, float *outL, float *outR, float *const *feed /* [PN_FEEDS], or 0 */, int n);
 const PnHeard *pn_heard(const Pn *);
+void pn_shine(Pn *, const PnParams *, PnHeard *);      /* how bright each of its notes is by itself (h->shine), on the scale of h->bright: once a frame, with the notes as they are to be */
 int pn_pick(const float *hz, float *amp, int n, float *notes, float *amps);      /* the notes behind a set of partials, up to PN_VOICES; amp is used up */
 #define PN_PARTIALS 48
 #define PN_NBANDS 16                   /* half octaves from PN_NLOW */
