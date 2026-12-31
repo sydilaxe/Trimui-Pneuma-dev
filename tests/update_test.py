@@ -50,6 +50,13 @@ def start(a, api, keys, **more):
 def end(p):
     try: p.wait(1)
     except subprocess.TimeoutExpired: os.killpg(p.pid, 15); p.wait(8)
+    gone(p)
+def gone(p):                                           # the app too, not only the launch.sh it was started by: it saves its settings to the last
+    def left(q):
+        try: st, _, group = open('/proc/%s/stat' % q).read().rsplit(')', 1)[1].split()[:3]; return st != 'Z' and int(group) == p.pid
+        except OSError: return False                   # ended while we looked
+    t = time.time()
+    while time.time() - t < 8 and any(left(q) for q in os.listdir('/proc') if q.isdigit()): time.sleep(.05)
 def log(a): return open(a + '/log.txt', errors='replace').read()
 W = '.' * 22
 good, bad, bare = package(work + '/good'), package(work + '/bad', damage=True), package(work + '/bare', leave=binary)
@@ -90,5 +97,6 @@ try:
 finally:
     for p in P.values():
         if p.poll() is None: os.killpg(p.pid, 9)
-    for s in servers: s.kill()
+        p.wait(); gone(p)
+    for s in servers: s.kill(); s.wait()
 shutil.rmtree(work); print('failed: %d' % fails if fails else 'all passed'); sys.exit(fails > 0)

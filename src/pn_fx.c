@@ -68,7 +68,7 @@ static void listen(Fx *s, const FxParams *P)
         float q = odd + even > .01f * s->pt.rms ? odd / (odd + even) : .5f, was = atomic_load(&s->hollow); atomic_store(&s->hollow, was + (q - was) * .08f); }
     /* two an octave apart: the first is there at once, the other once the even overtones have stood out for 27 ms, and until they don't */
     if (!P->octaves || s->chord || s->pt.hz <= 0) s->single = 0, s->twin = 0;
-    else { if (s->single <= 0 || fabsf(log2f(s->pt.hz / s->single)) > .05f) s->since = 0, s->even = 0, s->twin = 0; s->single = s->pt.hz; s->since++; s->even += (pb_twin(&s->pb, s->pt.hz) - s->even) * (s->since < 12 ? 1.f / s->since : .04f); s->twin = s->since >= 10 && s->even > (s->twin ? .5f : .8f); }
+    else { if (s->single <= 0 || fabsf(log2f(s->pt.hz / s->single)) > .05f) s->since = 0, s->even = 0, s->twin = 0; s->single = s->pt.hz; s->since++; s->even += (pb_twin(&s->pb, s->pt.hz) - s->even) * (s->since < 24 ? 1.f / s->since : .02f); s->twin = s->since >= 10 && s->even > (s->pt.hz > 620 ? 1.3f : s->twin ? .1f : .3f);       /* from octaves and the same notes alone, played on a harmonica. High up there are few overtones to go by */ }
     atomic_store(&s->many, s->chord); for (int v = 0; v < PB_VOICES; v++) atomic_store(&s->note[v], s->chord ? s->pb.hz[v] : v > s->twin ? 0 : s->pt.out * (1 + v)), atomic_store(&s->vol[v], s->chord ? s->pb.amp[v] : v <= s->twin);
 }
 /* a note so many steps of the scale from another, in semitones */
