@@ -54,7 +54,9 @@ shutil.rmtree('phrases', True); r = run('..1........1....1..1......1.........mn'
 y, how = wav('phrases/phrase 001.wav'); ok('as it came in, 48 kHz and 24 bits', how == (48000, 1, 3) and len(y) > 20000 and inside(y) < 1e-5, str((how, len(y), inside(y)))); ok('the settings are the ones it was played with', 'Envelope opens filter=0.5\n' in open('phrases/phrase 001.txt').read())
 # one from elsewhere: stereo, 44.1 kHz, 16 bits. SETUP is one page back; its first line chooses the phrase
 w = wave.open('phrases/a tune.wav', 'wb'); w.setparams((2, 2, 44100, 0, 'NONE', '')); w.writeframes((np.repeat(np.sin(2 * np.pi * 440 * np.arange(44100) / 44100), 2) * 9000).astype('<i2').tobytes()); w.close(); open('phrases/not one.wav', 'w').write('hello')
-r = run('..drra..dr..!x......!1..!1......!x.....!..mn', 14); w = [(words(i) > 90).any() for i in range(5)]; ok('a saved one plays round; X stops it, and plays it again; what isn\'t a sound is refused', r == 0 and w == [False, True, False, True, False], str((r, w)))
+r = run('..drrra..dr..!x......!1..!1......!x.....!..mn', 14); w = [(words(i) > 90).any() for i in range(5)]; ok('a saved one plays round; X stops it, and plays it again; what isn\'t a sound is refused', r == 0 and w == [False, True, False, True, False], str((r, w)))
+r = run('..1..........1....auuu.l.l.l.l..d.bbbb.rxxx..........!..mn', 14); z = dict(l.rstrip('\n').split('=', 1) for l in open('pneuma.txt')); lg = [l for l in open('log', errors='replace') if ' FLEX ' in l]
+ok('FLEX: a phrase made ready once something is asked of it, and its settings kept', r == 0 and len(lg) == 1 and 'ready' in lg[0] and abs(float(z['Phrase: time']) - .8) < .01 and z['Phrase: pitch'] == '3', str((r, lg, z.get('Phrase: time'), z.get('Phrase: pitch'))))
 # presets. Held SELECT opens the list; the first line saves (keyboard: down to SAVE), the second puts back what was
 shutil.rmtree('presets', True)
 def go(keys, wait=14, **first):

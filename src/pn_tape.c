@@ -19,5 +19,5 @@ void tp_run(Tape *s, float *x, int n)
     for (int i = 0; i < n; i++) {
         if (st == TP_RECORD) { s->buf[len++] = x[i]; if (len == TP_LEN) st = TP_PLAY, s->at = 0; }      /* full: round it goes */
         else if (st == TP_PLAY) { int a = s->at, z = len - 1 - a, e = a < z ? a : z; x[i] = s->buf[a] * (e < FADE ? e / (float)FADE : 1); if (++s->at >= len) s->at = 0; } }
-    atomic_store(&s->len, len); atomic_store(&s->state, st);
+    const int first = st == TP_PLAY && (in > 4 * FADE || atomic_load(&s->state) != TP_PLAY); atomic_store(&s->len, len); if (first) atomic_fetch_add(&s->takes, 1); atomic_store(&s->state, st);
 }
