@@ -42,6 +42,10 @@ ok('F1 records, plays and goes back to live, with a synth for an engine', run('.
 got = []
 for keys in ('..arrrryx..mn', '..arrrra.s.x..mn', '..arrrra.s.s.x..mn'): run(keys); got.append([l for l in open('pneuma.txt') if l.startswith('Original sound=')][0].strip()[-4:])
 ok('Y by itself does nothing; SELECT goes back a step: details, page, icons', got == ['0.52', '0.52', '=0.5'], str(got))
+got = []
+for keys in ('..arrrruxxrld.x..mn', '..arrrr.S....e..rla.x..mn', '..aul.dr.x..mn'): run(keys); z = dict(l.rstrip('\n').split('=', 1) for l in open('pneuma.txt')); got.append((z['Original sound'], z['Mic trim'], os.path.isdir('presets')))
+ok('up goes to the pages\' names: X does nothing there, a page and back, and down is the slider it was on', got[0][0] == '0.52', str(got)); ok('SELECT held for half a second is still a tap: back to the icons', got[1][0] == '0.52' and not got[1][2], str(got)); ok('left of the first name is the last page', got[2][0] == '0.5' and float(got[2][1]) > 0, str(got))
+run('..arrrr.S......!.....!..e..mn', 12); same = (middle(0) != middle(1)).mean(); ok('held on, the presets', same > .2, str(same))
 import glob, shutil, wave
 def wav(p): w = wave.open(p); b = np.frombuffer(w.readframes(w.getnframes()), 'u1').reshape(-1, 3).astype('i4'); return ((b[:, 0] << 8 | b[:, 1] << 16 | b[:, 2] << 24) >> 8) / 8388607, (w.getframerate(), w.getnchannels(), w.getsampwidth())
 def inside(y):                     # it is a piece of what the mic heard, sample for sample
@@ -61,7 +65,7 @@ def go(keys, wait=14, **first):
     try: r = q.wait(wait)
     except subprocess.TimeoutExpired: q.kill(); r = None
     return r, dict(l.rstrip('\n').split('=', 1) for l in open('pneuma.txt'))
-OPEN = '..S.....e.'
+OPEN = '..S...........e.'
 r, now = go(OPEN + '!ada!b.mn', What_plays=0, Instrument=15, DOOM='0.6 0.7 0.8 0.9 0.5', Dirt=0, Growl=0.44, Key=3, Send_MIDI=1); p = 'presets/wind/DOOM-1.txt'; kept = open(p).read() if os.path.exists(p) else ''
 ok('SELECT held, and a sound is saved under a name', r == 0 and all(q in kept for q in ('Instrument=15\n', 'DOOM=0.6 0.7', 'Growl=0.44\n', 'Key=3\n')) and 'Send MIDI' not in kept, str((r, kept[:300], os.listdir('presets') if os.path.isdir('presets') else 0)))
 open('presets/wind/GLASS.txt', 'w').write('Instrument=11\nOwn 2=0.9\nTail=0.8\nSpace=0.7\nSend MIDI=3\nnonsense\nVibrato=99\n')
