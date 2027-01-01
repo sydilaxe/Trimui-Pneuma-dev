@@ -1,4 +1,4 @@
-# Pneuma 0.16.1
+# Pneuma 0.17.0
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -8,7 +8,7 @@ Two areas; R1 goes from one to the other.
 | **MPE / WIND** | One engine or two, played by breath: DM48X, DH-100, or keys. Breath is CC 2, CC 11 or aftertouch, whichever arrives; until one does, velocity blows. Turn *One note, slurred* off for chords from a one-channel controller; MPE and a DM48X with a channel for each hole play chords as they are |
 | **MIC** | A synthesis effect driven by an acoustic sound (a harmonica, a wind, a voice, a field recording), and MIDI from what it hears |
 
-Each area opens on **icons**, one for each page: MIX, GRAINS, FILTER and so on. Which there are goes by the engines chosen, never more than twelve; a second engine adds its own, in violet, and ROUTING. The buttons are those of [BrickIO's standard](https://github.com/sydilaxe/brickio-dev/blob/main/docs/controls.md):
+Each area opens on **icons**, one for each page: MIX, GRAINS, FILTER and so on. Which there are goes by the engines chosen; a second engine adds its own, in violet, and ROUTING. The buttons are those of [BrickIO's standard](https://github.com/sydilaxe/brickio-dev/blob/main/docs/controls.md):
 
 | | |
 |---|---|
@@ -104,6 +104,7 @@ Each has up to four settings of its own, and keeps them as you leave them; L2 + 
 - *NOTES*, *You play*: the instrument. It then listens only for notes that one can play, and for one at a time where it has no chords: fewer wrong octaves. For a **harmonica** it also listens for two notes exactly an octave apart (tongue-blocked), which repeat like one: the upper one is there at once or some 40 ms after the lower. It has to be about as loud as the lower.
 - **Portamento** (*NOTES*): the time from one note to the next, which smooths small steps too; between all notes, or slurred ones only, where a tongued note starts on its own pitch. **Legato**: a slurred note only changes the pitch, and nothing starts again. The wind instruments have a portamento of their own (*SOUND*).
 - *Notes from*: what it hears, MIDI (say, a DM48X), or a drone, for sounds with no pitch.
+- **FLEX** bends a phrase (F1) while it goes round, through whichever engines are chosen: *Time* (slower, faster, standing still, backwards), *Pitch* and *Formant*, each without the others; *Beats* makes it so many beats long, in step with a MIDI clock or *Tempo*; and *Character*: detailed, or grainy, with six bands and hard joins. Time, pitch and formant can be moved by loudness, brightness, an LFO and the rest. Pneuma listens to the phrase first, with the same ears as live, and uses what it hears: one note is made of its own periods when its pitch or formants move, chords of 32 bands, and an s or breath stays as it was. That takes some seconds for a long phrase; until then it plays in a rougher way. With everything as usual the phrase is the recording itself. Presets leave FLEX alone; a saved phrase has its settings beside it.
 - **F1 (or F2) records a phrase** of the sound (up to 30 s); again plays it round in place of the mic, through whichever engines are chosen, so you hear every change as you make it; and again goes back to live. It works in *taken apart* too. Each phrase is kept in the app's folder on the card, `MUOS/application/Pneuma/phrases`: the sound as it came in (`phrase 001.wav`) and the settings it was played with (`phrase 001.txt`). *SETUP*, *Play a saved one* plays them again, and any other .wav you put there, up to 30 s; *Save each phrase* turns the keeping off. For the resynthesis alone, *SETUP*, *F1 records*: *partials* keeps it (up to 20 s) in a form that *Phrase speed* can slow down, stop or turn round. Hold L1 to freeze.
 - **How soon it sounds**, in tests, without the interface's own time: the sound itself 1 ms, MIDI or a drone 3-7 ms, a single note 9-18 ms (from middle C up; a period or two longer lower down), all of a chord's notes 17 ms (around G5) to 36 (C4) and 57 (C3). *Chords too* off keeps it to single notes, and is lighter.
 - Sticks (Brick Pro): left formants / added harmonics, right shape / filter.
