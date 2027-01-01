@@ -419,7 +419,7 @@ static void l_list(void);
 static int l_place(int id) { for (int i = 1; i < l_ids_n; i++) if (l_ids[i] == id) return i; return 0; }
 static void lfo_take(void) { int n = (int)g(P_LFO) - 1; l_list(); atomic_store(&val[P_LTO], l_place(atomic_load(&lfo[n].to))); for (int i = 0; i < 5; i++) atomic_store(&val[P_LAMT + i], atomic_load(&lfo[n].f[i])); }
 static void lfo_usual(void) { for (int n = 0; n < LFOS; n++) { atomic_store(&lfo[n].to, -1); for (int i = 0; i < 5; i++) atomic_store(&lfo[n].f[i], par[P_LAMT + i].def); } }
-static int page[3], curs[3][PAGES], last_mic = M_FX, tiles[3] = {1, 1, 1};        /* tiles: the pages as icons, before one is opened */
+static int page[3], curs[3][PAGES], last_mic = M_FX, tiles[3] = {1, 1, 1}, heads[3];        /* tiles: the pages as icons, before one is opened. heads: the arrows are on the pages' names, not on a slider */
 /* the page as it is now: a wind instrument has none of the electronic ones' settings, and those not all of them */
 static const Page *here(void)
 {
@@ -682,11 +682,12 @@ static void draw_pages(int mode, int y0, const char *foot)
 {
     gfx_fill(0, y0, W, H - y0, BG); touched(y0, H); char t[96], a[40];
     if (!has(mode, page[mode])) page[mode] = 0; if (tiles[mode]) { draw_tiles(mode, y0); gfx_fill(0, H - 34, W, 34, PAN); txt(16, H - 26, foot, DIM); upd_draw(INK, DIM, ACC, BG); return; }
-    const Page *p = here(); int wide = 0; for (int i = 0; i < PAGES; i++) if (has(mode, i)) wide += (int)strlen(pname(mode, i)) * 9 + 14; const int pad = wide > 624 ? 6 : 12; for (int i = 0, x = pad > 6 ? 12 : 4; i < PAGES && pages[mode][i].name; i++) { if (!has(mode, i)) continue; const char *nm = pname(mode, i); int w = (int)strlen(nm) * 9 + pad; if (i == page[mode]) gfx_fill(x, y0, w, 24, 0x2c4047); txt(x + pad / 2, y0 + 3, nm, is_b(mode, i) ? i == page[mode] ? OF_B : 0x7d73a0 : i == page[mode] ? ACC : DIM); x += w + (pad > 6 ? 2 : 0); }
+    const Page *p = here(); int wide = 0; for (int i = 0; i < PAGES; i++) if (has(mode, i)) wide += (int)strlen(pname(mode, i)) * 9 + 14; const int pad = wide > 624 ? 6 : 12; for (int i = 0, x = pad > 6 ? 12 : 4; i < PAGES && pages[mode][i].name; i++) { if (!has(mode, i)) continue; const char *nm = pname(mode, i); int w = (int)strlen(nm) * 9 + pad; const int at_ = i == page[mode] && heads[mode]; if (i == page[mode]) gfx_fill(x, y0, w, 24, at_ ? is_b(mode, i) ? OF_B : ACC : 0x2c4047); txt(x + pad / 2, y0 + 3, nm, at_ ? BG : is_b(mode, i) ? i == page[mode] ? OF_B : 0x7d73a0 : i == page[mode] ? ACC : DIM); x += w + (pad > 6 ? 2 : 0); }
     /* two rows of upright sliders */
-    int n = rows(p), c = curs[mode][page[mode]]; const int h = 162, y1 = y0 + 28; for (int i = 0; i < n && i < 2 * CELLS; i++) cell(10 + 89 * (i % CELLS), y1 + (h + 4) * (i / CELLS), h, p->row[i], i == c, in_use(p->row[i]));
+    int n = rows(p), c = curs[mode][page[mode]]; const int h = 162, y1 = y0 + 28; for (int i = 0; i < n && i < 2 * CELLS; i++) cell(10 + 89 * (i % CELLS), y1 + (h + 4) * (i / CELLS), h, p->row[i], i == c && !heads[mode], in_use(p->row[i]));
     if (p->row[0] == P_LFO) draw_lfos(99, y1 + h + 6); if (p->row[0] == P_ROUTE) draw_route(y1 + h + 10);
-    { int k = p->row[c]; const char *nm = k == P_MODE ? "What it does" : title(k), *w = about(k); shown(k, a); snprintf(t, sizeof t, "%c%s: %s", nm[0] >= 'a' && nm[0] <= 'z' ? nm[0] - 32 : nm[0], nm + 1, a); txt(16, y1 + 2 * (h + 4) - 1, t, in_use(k) ? ACC : DIM); snprintf(t, sizeof t, "%.67s", w); if (strlen(w) > 67) { char *q = strrchr(t, ' '); if (q) strcpy(q, " ..."); } txt(16, y1 + 2 * (h + 4) + 17, t, DIM); }
+    if (heads[mode]) { txt(16, y1 + 2 * (h + 4) - 1, pname(mode, page[mode]), ACC); txt(16, y1 + 2 * (h + 4) + 17, page_about(pages[mode][page[mode]].name), DIM); }
+    else { int k = p->row[c]; const char *nm = k == P_MODE ? "What it does" : title(k), *w = about(k); shown(k, a); snprintf(t, sizeof t, "%c%s: %s", nm[0] >= 'a' && nm[0] <= 'z' ? nm[0] - 32 : nm[0], nm + 1, a); txt(16, y1 + 2 * (h + 4) - 1, t, in_use(k) ? ACC : DIM); snprintf(t, sizeof t, "%.67s", w); if (strlen(w) > 67) { char *q = strrchr(t, ' '); if (q) strcpy(q, " ..."); } txt(16, y1 + 2 * (h + 4) + 17, t, DIM); }
     gfx_fill(0, H - 34, W, 34, PAN); txt(16, H - 26, foot, DIM);
     if (pop) { int k = p->row[c]; const char *nm = title(k); draw_pop(k, k == P_MODE ? "What it does" : nm); }
     upd_draw(INK, DIM, ACC, BG);
@@ -698,12 +699,15 @@ static void uap_t(int x, int y, const char *s, unsigned c, void *u) { (void)u; t
 static UapDraw *looks(void) { static UapDraw d = {.fill = uap_f, .text = uap_t, .lh = 26, .box = BG, .frame = ACC, .title = ACC, .fg = INK, .dim = DIM, .sel = 0x2c4047, .accent = ACC, .warn = HOT}; d.cw = gfx_text_w("M", FONT_SMALL); return &d; }
 static void draw_audio(void) { uap_draw(looks(), 0, 0, W, H); }
 static int pre_open, pre_naming; static void draw_presets(void);
+#define SEL_HOLD 1100              /* ms: well over a slow tap, which goes back. From SEL_SAYS on, the foot says what is coming */
+#define SEL_SAYS 400
+static Uint32 sel_at;            /* SELECT went down then */
 static int uap_new;              /* a button has changed it */
 static void draw(void)
 {
     static int open, age; if (uap_is_open() || pre_open || open) { if (open == (uap_is_open() | pre_open << 1) && !uap_new && !all && ++age < 10) return; age = uap_new = 0; open = uap_is_open() | pre_open << 1; all = 1; }      /* its figures five times a second */
-    static uint32_t was; static int turn, last = -1; int mode = g(P_MODE), y0 = !tiles[mode] ? PAGE_Y : mode ? 156 : 98; const char *foot = note[0] && SDL_GetTicks() - note_t < 4000 ? note : tiles[mode] ? mode ? "A open  R1 synth  F1 phrase  SELECT hold: presets  MENU hold: audio" : "A open  R1 mic  SELECT hold: presets  MENU hold: audio" : "X up  B down  L2 fine  L2+Y usual  A details  SELECT back";
-    uint32_t h = 2166136261u; for (int i = 0; i < P_N; i++) { float v = g(i); h = mix(h, &v, 4); } for (int i = 0; i < P_N; i++) { int by = atomic_load(&mv_by[i]); float v = atomic_load(&mv_far[i]); h = mix(h, &by, 4); h = mix(h, &v, 4); } { for (int i = 0; i < LFOS; i++) { int q = atomic_load(&lfo[i].to); h = mix(h, &q, 4); for (int k = 0; k < 5; k++) { float v = atomic_load(&lfo[i].f[k]); h = mix(h, &v, 4); } } int q = (int)(atomic_load(&tempo_now) * 2); h = mix(h, &q, 4); } int st[] = {cal > CAL_OFF && cal < CAL_DONE ? (int)(SDL_GetTicks() - cal_t) / 1000 + 10 * cal : cal, tiles[mode], pop, pop_at, page[mode], curs[mode][page[mode]], atomic_load(&phrase_is), is_dm(atomic_load(&from_dev)), upd_box()}; h = mix(h, st, sizeof st); h = mix(h, foot, strlen(foot)); h = mix(h, to_name, strlen(to_name));
+    static uint32_t was; static int turn, last = -1; int mode = g(P_MODE), y0 = !tiles[mode] ? PAGE_Y : mode ? 156 : 98; const char *foot = sel_at && SDL_GetTicks() - sel_at > SEL_SAYS ? "Let go: back.   Keep holding: presets" : note[0] && SDL_GetTicks() - note_t < 4000 ? note : tiles[mode] ? mode ? "A open  R1 synth  F1 phrase  SELECT hold: presets  MENU hold: audio" : "A open  R1 mic  SELECT hold: presets  MENU hold: audio" : heads[mode] ? "Left, right: section   Down or A: its settings   SELECT back" : "X up  B down  L2 fine  L2+Y usual  A details  SELECT back";
+    uint32_t h = 2166136261u; for (int i = 0; i < P_N; i++) { float v = g(i); h = mix(h, &v, 4); } for (int i = 0; i < P_N; i++) { int by = atomic_load(&mv_by[i]); float v = atomic_load(&mv_far[i]); h = mix(h, &by, 4); h = mix(h, &v, 4); } { for (int i = 0; i < LFOS; i++) { int q = atomic_load(&lfo[i].to); h = mix(h, &q, 4); for (int k = 0; k < 5; k++) { float v = atomic_load(&lfo[i].f[k]); h = mix(h, &v, 4); } } int q = (int)(atomic_load(&tempo_now) * 2); h = mix(h, &q, 4); } int st[] = {cal > CAL_OFF && cal < CAL_DONE ? (int)(SDL_GetTicks() - cal_t) / 1000 + 10 * cal : cal, tiles[mode], heads[mode], pop, pop_at, page[mode], curs[mode][page[mode]], atomic_load(&phrase_is), is_dm(atomic_load(&from_dev)), upd_box()}; h = mix(h, st, sizeof st); h = mix(h, foot, strlen(foot)); h = mix(h, to_name, strlen(to_name));
     if (all || h != was || mode != last) draw_pages(mode, y0, foot), was = h, turn = 0;
     if (all || calm || !(turn++ & 1) || mode != last) { again_top(mode, y0); if (!tiles[mode] && !pop && !strcmp(pages[mode][page[mode]].name, "LFOS")) draw_lfos(99, y0 + 28 + 162 + 6); }
     if (pre_open) draw_presets(); if (uap_is_open()) draw_audio();
@@ -853,7 +857,7 @@ static float usual(int k) { int m = own_of; return k == P_MODE ? M_FX : m >= 0 &
 static void phrase(void)
 {
     int m = g(P_MODE); if (m == M_HORN) { say("A phrase is recorded from the mic: R1"); return; } int s = atomic_load(&tape.state);
-    if (!tiles[m] && here()->row[curs[m][page[m]]] == P_SAVED && g(P_SAVED) > 0 && s == TP_LIVE) { phr_want = g(P_SAVED); return; }
+    if (!tiles[m] && !heads[m] && here()->row[curs[m][page[m]]] == P_SAVED && g(P_SAVED) > 0 && s == TP_LIVE) { phr_want = g(P_SAVED); return; }
     if (!by_partials() || s != TP_LIVE) { tp_next(&tape); say(s == TP_LIVE ? "Recording a phrase: F1 again to play it round" : s == TP_RECORD ? "Playing it round: change anything. F1 goes back to live" : "Live"); return; }
     s = atomic_load(&phrase_is); atomic_fetch_add(&phrase_go, 1); say(s == PR_LIVE ? "Recording a phrase: F1 again to play it round" : s == PR_RECORD ? "The phrase, round and round: F1 for live again" : "Live");
 }
@@ -885,18 +889,23 @@ static void change(int k, const PnAction *a)
 /* the buttons, as in every brickio app (its docs/controls.md): the arrows move, A selects, X and B change, L2 is for fine steps. SELECT goes back */
 static void act(const PnAction *a)
 {
-    int m = g(P_MODE), *c = &curs[m][page[m]], n = rows(here()), cur = here()->row[*c], id[PAGES], np = 0, at = 0; for (int i = 0; i < PAGES; i++) if (has(m, i)) { if (i == page[m]) at = np; id[np++] = i; } if (!tiles[m] && !has(m, page[m])) page[m] = id[0], tiles[m] = 1;
+    int m = g(P_MODE), *c = &curs[m][page[m]], n = rows(here()), cur = here()->row[*c], id[PAGES], np = 0, at = 0; for (int i = 0; i < PAGES; i++) if (has(m, i)) { if (i == page[m]) at = np; id[np++] = i; } if (!tiles[m] && !has(m, page[m])) page[m] = id[0], tiles[m] = 1, heads[m] = 0;
     if (a->kind == PN_BUTTON && a->button == PN_START) { quiet(); return; }
     if (a->kind == PN_BUTTON && a->button == PN_R1) { pop = 0; if (m) last_mic = m; atomic_store(&val[P_MODE], m ? M_HORN : last_mic); dirty = 1; dirty_t = SDL_GetTicks(); return; }
     if (tiles[m]) {
         if (a->kind == PN_MOVE) { int q = at + a->dx + a->dy * TILES; if (a->dy && (q < 0 || q >= np)) q = a->dy > 0 && at / TILES < (np - 1) / TILES ? np - 1 : at; page[m] = id[q < 0 ? 0 : q >= np ? np - 1 : q]; moved = 1; }
         if (a->kind == PN_PRESS) tiles[m] = 0, moved = 1; return; }
+    if (heads[m]) {      /* on the pages' names: a page a press, and round the ends, but not when held */
+        if (a->kind == PN_MOVE && a->dx) { const int q = at + a->dx; if ((q >= 0 && q < np) || !a->repeat) page[m] = id[(q + np) % np], moved = 1; }
+        else if (a->kind == PN_PRESS || (a->kind == PN_MOVE && a->dy > 0)) heads[m] = 0;
+        return; }
     if (a->kind == PN_DICE) { if (a->repeat) return; if (!(a->mods & PN_BIT(PN_L2))) return;       /* Y: no dice here, and by itself nothing, so that a slip does no harm. With L2: the usual */
         if (pop && pop_at == 1) atomic_store(&mv_by[cur], 0); else if (pop && pop_at == 2) atomic_store(&mv_far[cur], 0); else set(cur, usual(cur)), say("As usual"); dirty = 1; dirty_t = SDL_GetTicks(); return; }
     if (pop) { int mv = moves(cur), ln = mv ? 3 : 1, by = atomic_load(&mv_by[cur]);
         if (a->kind == PN_PRESS) { pop = 0; return; } if (a->kind == PN_MOVE && a->dy) { pop_at = (pop_at + a->dy + ln) % ln; return; } if (a->kind == PN_MOVE) { *c = (*c + a->dx + n) % n; pop_at = 0; return; } if (a->kind != PN_CHANGE) return;
         if (pop_at == 1) { if (a->repeat % 3) return; atomic_store(&mv_by[cur], (by + a->dir + MV_N) % MV_N); if (!by && atomic_load(&mv_far[cur]) == 0) atomic_store(&mv_far[cur], .5f); } else if (pop_at == 2) { float x = atomic_load(&mv_far[cur]) + a->dir * (a->speed == PN_FINE ? .01f : a->speed == PN_COARSE || a->mods & PN_BIT(PN_R2) ? .1f : .02f); atomic_store(&mv_far[cur], x < -1 ? -1 : x > 1 ? 1 : x); } else change(cur, a);
         dirty = 1; dirty_t = SDL_GetTicks(); if ((int)g(P_MODE) != m) pop = 0; return; }
+    if (a->kind == PN_MOVE && a->dy < 0 && *c < CELLS) { heads[m] = 1; return; }       /* up from the first row: the pages' names */
     if (a->kind == PN_MOVE) { moved = 1; if (a->dy) { int q = *c + CELLS * a->dy; *c = q < 0 ? *c : q < n ? q : *c / CELLS < (n - 1) / CELLS ? n - 1 : *c; }
         else { int q = *c + a->dx; if (q >= 0 && q < n && q / CELLS == *c / CELLS) *c = q; else if (!a->repeat) { int row = *c / CELLS; page[m] = id[(at + a->dx + np) % np]; n = rows(here()); q = a->dx > 0 ? CELLS * row : CELLS * row + CELLS - 1; curs[m][page[m]] = q < n ? q : a->dx > 0 ? 0 : n - 1; } } }       /* past the side: the next page */
     if (a->kind == PN_CHANGE) change(cur, a);
@@ -955,7 +964,7 @@ static void nanos(void)                /* once a frame */
         static const uint8_t slider[8] = {2, 3, 4, 5, 6, 8, 9, 12}, solo[8] = {29, 30, 31, 33, 34, 35, 36, 37}; int hit = 0;
         if (c >= 13 && c <= 20) { nano_turn(8 + c - 13, nano_map[map][c - 13], v); continue; } for (int i = 0; i < 8 && !hit; i++) if (slider[i] == c) nano_turn(16 + i, nano_map[map][8 + i], v), hit = 1;
         if (hit) continue; if (c == 54) { static int on; if (v) { on = !atomic_load(&frozen); atomic_store(&frozen, on && m != M_HORN); say(on ? "Frozen" : "Live"); } continue; } if (!v) continue;        /* the buttons, as they go down */
-        for (int i = 0, n = 0; i < PAGES; i++) if (has(m, i) && n++ < 8 && solo[n - 1] == c) page[m] = i, tiles[m] = 0, pop = 0, moved = 1;
+        for (int i = 0, n = 0; i < PAGES; i++) if (has(m, i) && n++ < 8 && solo[n - 1] == c) page[m] = i, tiles[m] = heads[m] = 0, pop = 0, moved = 1;
         if (c >= 21 && c <= 25) nano_engine(P_ENGINE, c - 20); else if (c >= 46 && c <= 50) nano_engine(P_ENGINE2, c - 45); else if (c == 51) nano_engine(P_ENGINE2, 0);
         else if (c >= 38 && c <= 45 && m == M_FX) { set(P_ROUTE, c - 38); say(fx_routes[c - 38]); }
         else if (c == 80 || c == 81) phrase(); else if (c == 63) quiet(); else if (c == 60 || c == 61) nano_go(c == 60 ? -1 : 1); else if (c == 56 || c == 57) nano_sound(c == 56 ? -1 : 1); else if (c == 55) pre_open ? (void)(pre_open = 0) : pre_show(); }
@@ -976,8 +985,8 @@ static void button(int k, int down)
     if (k == BI_F1 || k == BI_F2) { if (down) phrase(); return; } if (to[k] && pn_button(&nav, to[k] - 1, down, SDL_GetTicks(), &a)) act(&a);
 }
 /* SELECT: a tap goes back, from the details to the page to the icons (and from them to the page again); held it opens the presets */
-static Uint32 sel_at; static void sel(int down) { if (down) { if (!other(BI_SELECT, 0)) sel_at = SDL_GetTicks() | 1; } else if (sel_at) { int m = g(P_MODE); sel_at = 0; if (pop) pop = 0; else tiles[m] = !tiles[m], moved = 1; } }
-static void sel_tick(void) { if (sel_at && SDL_GetTicks() - sel_at >= UAP_HOLD_MS) sel_at = 0, pre_show(); }
+static void sel(int down) { if (down) { if (!other(BI_SELECT, 0)) sel_at = SDL_GetTicks() | 1; } else if (sel_at) { int m = g(P_MODE); sel_at = 0; if (pop) pop = 0; else tiles[m] = !tiles[m], heads[m] = 0, moved = 1; } }
+static void sel_tick(void) { if (sel_at && SDL_GetTicks() - sel_at >= SEL_HOLD) sel_at = 0, pre_show(); }
 /* what is playing, and how loud it comes and goes: a line at each change and every ten seconds, so that a log tells what was heard */
 static int fake_usb;             /* tests: 1 there, 2 gone */
 static void told(const UaStatus *u)

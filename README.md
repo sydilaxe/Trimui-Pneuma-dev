@@ -1,4 +1,4 @@
-# Pneuma 0.16.0
+# Pneuma 0.16.1
 Breath, for the TrimUI Brick, Hammer and Brick Pro on MustardOS. Earlier versions have been played on a Brick; **what is new since 0.9 has not.**
 
 Two areas; R1 goes from one to the other.
@@ -12,7 +12,7 @@ Each area opens on **icons**, one for each page: MIX, GRAINS, FILTER and so on. 
 
 | | |
 |---|---|
-| **Arrows** | move: among the icons, and in a page along its upright sliders. Past the side is the next page |
+| **Arrows** | move: among the icons, and in a page along its upright sliders. Past the side is the next page. **Up** from the first row goes to the pages' names: there left and right go a page at a time (held, they run along; past the end is the other end), and down or A goes back to the sliders, to the one you were on |
 | **A** | selects: opens a page, then the details of a setting: what it does and, in the synthesis, what moves it (*Moved by*: loudness, breath, brightness, the middle's brightness, the two formants, S sounds, voiced or not, the note, hollowness, roughness, a slow wave, the envelope follower or an LFO; *How far*) |
 | **X / B** | change a value up / down. Held, they go on, and faster. With **L2** held: fine steps. With **R2**: big ones |
 | **L2 + Y** | puts back the usual value. Y by itself does nothing |
@@ -27,7 +27,7 @@ On a page the note you play is at the top left, and the line under it your level
 Top right is how much of its time the sound is taking: over 70% turns orange, so take voices or *Detail* down.
 
 ### Presets
-Hold SELECT for half a second. The first line keeps the sound you have now, under a name (a name is there already; A changes it). On a preset: A loads it and leaves the list open, so you can try one after another while you play; X twice saves over it; Y renames it; L1 twice deletes it. The second line puts everything back as it was when you opened the list. The wind controller, *taken apart* and *synthesis* have a list each. A preset is the sound: the instrument or engines, all their settings and what moves them, the key and the tuning. Ports, MIDI, gates and *You play* stay as they are. They are small text files in `MUOS/application/Pneuma/presets`, to copy and share; an update leaves them alone.
+Hold SELECT for a second (the foot of the screen says when it is coming; let go before, and it only goes back). The first line keeps the sound you have now, under a name (a name is there already; A changes it). On a preset: A loads it and leaves the list open, so you can try one after another while you play; X twice saves over it; Y renames it; L1 twice deletes it. The second line puts everything back as it was when you opened the list. The wind controller, *taken apart* and *synthesis* have a list each. A preset is the sound: the instrument or engines, all their settings and what moves them, the key and the tuning. Ports, MIDI, gates and *You play* stay as they are. They are small text files in `MUOS/application/Pneuma/presets`, to copy and share; an update leaves them alone.
 
 ### The engines
 One library for both areas; each engine brings its own pages. Choose A and, if you like, B, under ENGINES or MIX. The settings of an engine are the same in either area, and a preset has those of the engines it uses.
